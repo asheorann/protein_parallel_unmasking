@@ -1,0 +1,487 @@
+{
+ "defaults": {
+  "checkpoint": "ckpt/clustered_cath/dms6.pt",
+  "control_checkpoint": "ckpt/clustered_cath/rand6.pt",
+  "length": 200,
+  "length_tolerance": 40,
+  "steps": 100,
+  "temperature": 1.0,
+  "bind": true,
+  "rank": "gumbel",
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "sampler_invariant": true
+ },
+ "samplers": {
+  "confidence": {
+   "kind": "confidence",
+   "extra_nfe": 0,
+   "note": "MaskGIT/DPLM rule. The baseline everything is compared against."
+  },
+  "random": {
+   "kind": "random",
+   "extra_nfe": 0,
+   "note": "positive control: the protocol must be able to see this arm lose."
+  },
+  "margin": {
+   "kind": "margin",
+   "extra_nfe": 0,
+   "note": "top1-top2 gap. arXiv 2611.33823 proves a large margin relative to sensitivity already implies dependency-readiness, so this is the baseline their theory says is sufficient."
+  },
+  "probe5": {
+   "kind": "probe",
+   "probes": 5,
+   "refresh": "fixed10",
+   "extra_nfe": 50
+  },
+  "probe10": {
+   "kind": "probe",
+   "probes": 10,
+   "refresh": "fixed10",
+   "extra_nfe": 100
+  },
+  "probe5_phased": {
+   "kind": "probe",
+   "probes": 5,
+   "refresh": "phased",
+   "extra_nfe": 95
+  },
+  "probe10_phased": {
+   "kind": "probe",
+   "probes": 10,
+   "refresh": "phased",
+   "extra_nfe": 190
+  },
+  "probe10_family_hidden": {
+   "kind": "probe",
+   "probes": 10,
+   "refresh": "fixed10",
+   "extra_nfe": 110,
+   "hide_family_in_scoring": true,
+   "note": "Rev 10 ablation: family labels hidden during dependency scoring, restored and bound during generation. Hiding the labels is not the same as turning binding off, because the family embeddings stay visible to the trunk."
+  },
+  "attention_dapd": {
+   "kind": "attention",
+   "extra_nfe": 0,
+   "note": "DAPD (arXiv 2603.12996, ICML 2026): attention as the dependency graph. Free in forward passes, not free in time or memory, so both are measured."
+  },
+  "entropy_bounded": {
+   "kind": "entropy_group",
+   "extra_nfe": 0,
+   "tolerance": 1.0,
+   "note": "entropy-bounded group sizing (EB-Sampler, NeurIPS 2025). Used to test whether conditioning buys SPEED: binding caps residual entropy at log2|family|, which should permit larger parallel groups at the same error tolerance."
+  }
+ },
+ "matched_compute": {
+  "confidence_steps150": 150,
+  "confidence_steps200": 200
+ },
+ "pilot_acceptance": {
+  "default_tau_probe": 0.3,
+  "default_tau_attention": 0.3,
+  "firing_fraction_min": 0.2,
+  "note_firing": "dependency must change the committed group on at least 20 % of eligible steps. Below that the arm is the confidence arm with extra compute.",
+  "factorization_improvement_min": 0.05,
+  "note_factorization": "mean factorization error must fall at least 0.05 below the confidence arm on the same references. This is the mechanism working, measured directly.",
+  "decision_coverage_min": 0.5,
+  "note_coverage": "dependency must inform at least half of the reveal decisions rather than the sampler falling back to confidence. This is DECISION coverage, not global pair coverage: ten probes on 200 masked positions can only ever measure about 5 % of all pairs, so a global threshold would reject a sampler that had everything it needed for the choice in front of it.",
+  "committed_prob_cost_max": 0.05,
+  "note_confidence": "the model's own probability for the residues actually written must not fall more than 0.05 below the confidence arm. Measured on CLEAN probabilities: the Gumbel-perturbed ranking score is not a probability and must not be used here. Section 7.11: do not buy a dependency diagnostic with worse residues."
+ },
+ "primary_comparisons": [
+  {
+   "name": "block arrangement",
+   "a": "experiment2_fraction25_random_block10_family_confidence",
+   "b": "experiment1_fraction25_random_block1_family_confidence",
+   "endpoint": "primary_rmsd",
+   "note": "concentrated against distributed, on the shared block-10 windows frozen in preparation"
+  },
+  {
+   "name": "position selection (Pranam, required)",
+   "a": "experiment2_fraction25_buried_block1_family_confidence",
+   "b": "experiment1_fraction25_random_block1_family_confidence",
+   "endpoint": "reference_tm",
+   "note": "buried-core against random individual positions"
+  },
+  {
+   "name": "family against exact residues (Pranam, required)",
+   "a": "experiment1_fraction25_random_block1_family_confidence",
+   "b": "experiment2_fraction25_random_block1_exact_confidence",
+   "endpoint": "identity_free",
+   "note": "how much sequence freedom the coarser constraint retains at identical positions. NOT information-matched: exact residues carry about 1.7x the bits"
+  },
+  {
+   "name": "probe dependency against confidence",
+   "a": "experiment3_fraction25_random_block1_family_probe5",
+   "b": "experiment1_fraction25_random_block1_family_confidence",
+   "endpoint": "plddt",
+   "note": "section 10.3 prioritises pLDDT here, Ref-TM complementary"
+  },
+  {
+   "name": "probe dependency against DAPD attention",
+   "a": "experiment3_fraction25_random_block1_family_probe5",
+   "b": "experiment3_fraction25_random_block1_family_attention_dapd",
+   "endpoint": "plddt",
+   "note": "the two dependency SIGNALS, same candidate pool and selector, each with its own threshold"
+  },
+  {
+   "name": "family-aware against family-hidden scoring",
+   "a": "experiment3_fraction25_random_block1_family_probe5",
+   "b": "experiment3_fraction25_random_block1_family_probe10_family_hidden",
+   "endpoint": "plddt",
+   "note": "does the constraint help dependency ESTIMATION"
+  },
+  {
+   "name": "mechanism diagnostic (primary)",
+   "a": "experiment3_fraction25_random_block1_family_probe5",
+   "b": "experiment1_fraction25_random_block1_family_confidence",
+   "endpoint": "mean_factorization_error",
+   "note": "the independent post-hoc diagnostic, lower is better"
+  }
+ ],
+ "conditions": [
+  {
+   "experiment": "experiment1",
+   "mask_id": "fraction0_random_block1_family",
+   "sampler": "confidence",
+   "scope": "required",
+   "condition_id": "experiment1_fraction0_random_block1_family_confidence",
+   "role": "sweep",
+   "note": "conditioning fraction sweep; nested masks"
+  },
+  {
+   "experiment": "experiment1",
+   "mask_id": "fraction10_random_block1_family",
+   "sampler": "confidence",
+   "scope": "required",
+   "condition_id": "experiment1_fraction10_random_block1_family_confidence",
+   "role": "sweep",
+   "note": "conditioning fraction sweep; nested masks"
+  },
+  {
+   "experiment": "experiment1",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "confidence",
+   "scope": "required",
+   "condition_id": "experiment1_fraction25_random_block1_family_confidence",
+   "role": "primary",
+   "note": "conditioning fraction sweep; nested masks"
+  },
+  {
+   "experiment": "experiment1",
+   "mask_id": "fraction50_random_block1_family",
+   "sampler": "confidence",
+   "scope": "required",
+   "condition_id": "experiment1_fraction50_random_block1_family_confidence",
+   "role": "sweep",
+   "note": "conditioning fraction sweep; nested masks"
+  },
+  {
+   "experiment": "experiment1",
+   "mask_id": "fraction100_random_block1_family",
+   "sampler": "confidence",
+   "scope": "required",
+   "condition_id": "experiment1_fraction100_random_block1_family_confidence",
+   "role": "primary",
+   "note": "conditioning fraction sweep; nested masks"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_buried_block1_family",
+   "sampler": "confidence",
+   "scope": "required",
+   "condition_id": "experiment2_fraction25_buried_block1_family_confidence",
+   "role": "secondary"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_random_block5_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment2_fraction25_random_block5_family_confidence",
+   "role": "secondary"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_homogeneous_block5_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment2_fraction25_homogeneous_block5_family_confidence",
+   "role": "exploratory"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_buried_block5_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment2_fraction25_buried_block5_family_confidence",
+   "role": "secondary"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_random_block10_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment2_fraction25_random_block10_family_confidence",
+   "role": "primary"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_homogeneous_block10_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment2_fraction25_homogeneous_block10_family_confidence",
+   "role": "exploratory"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_buried_block10_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment2_fraction25_buried_block10_family_confidence",
+   "role": "secondary"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_random_block25_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment2_fraction25_random_block25_family_confidence",
+   "role": "secondary"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_homogeneous_block25_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment2_fraction25_homogeneous_block25_family_confidence",
+   "role": "exploratory"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_buried_block25_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment2_fraction25_buried_block25_family_confidence",
+   "role": "secondary"
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_random_block1_exact",
+   "sampler": "confidence",
+   "scope": "required",
+   "condition_id": "experiment2_fraction25_random_block1_exact_confidence",
+   "role": "control",
+   "note": "exact residues at the SAME positions as the matching family arm. NOT bit-matched: exact residues carry about 1.7x the information at these positions, which must be stated."
+  },
+  {
+   "experiment": "experiment2",
+   "mask_id": "fraction25_buried_block1_exact",
+   "sampler": "confidence",
+   "scope": "required",
+   "condition_id": "experiment2_fraction25_buried_block1_exact_confidence",
+   "role": "control",
+   "note": "exact residues at the SAME positions as the matching family arm. NOT bit-matched: exact residues carry about 1.7x the information at these positions, which must be stated."
+  },
+  {
+   "experiment": "experiment3",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "random",
+   "scope": "required",
+   "condition_id": "experiment3_fraction25_random_block1_family_random",
+   "role": "arm",
+   "from_pilot": false
+  },
+  {
+   "experiment": "experiment3",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "margin",
+   "scope": "extension",
+   "condition_id": "experiment3_fraction25_random_block1_family_margin",
+   "role": "arm",
+   "from_pilot": false
+  },
+  {
+   "experiment": "experiment3",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "attention_dapd",
+   "scope": "design",
+   "condition_id": "experiment3_fraction25_random_block1_family_attention_dapd",
+   "role": "primary",
+   "from_pilot": false
+  },
+  {
+   "experiment": "experiment3",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "probe5",
+   "scope": "required",
+   "condition_id": "experiment3_fraction25_random_block1_family_probe5",
+   "role": "primary",
+   "from_pilot": false
+  },
+  {
+   "experiment": "experiment3",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "probe10",
+   "scope": "required",
+   "condition_id": "experiment3_fraction25_random_block1_family_probe10",
+   "role": "arm",
+   "from_pilot": false
+  },
+  {
+   "experiment": "experiment3",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "probe10_family_hidden",
+   "scope": "required",
+   "condition_id": "experiment3_fraction25_random_block1_family_probe10_family_hidden",
+   "role": "arm",
+   "from_pilot": false
+  },
+  {
+   "experiment": "experiment3",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment3_fraction25_random_block1_family_confidence_steps150",
+   "steps": 150,
+   "role": "matched_compute",
+   "note": "same wall-clock budget spent on more generation steps instead of on dependency estimation"
+  },
+  {
+   "experiment": "experiment3",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "experiment3_fraction25_random_block1_family_confidence_steps200",
+   "steps": 200,
+   "role": "matched_compute",
+   "note": "same wall-clock budget spent on more generation steps instead of on dependency estimation"
+  },
+  {
+   "experiment": "experiment3_high",
+   "mask_id": "fraction100_random_block1_family",
+   "sampler": "confidence",
+   "scope": "extension",
+   "condition_id": "experiment3_high_fraction100_random_block1_family_confidence",
+   "role": "dynamic_range",
+   "note": "25 % conditioning sits at the unconditional background, where no structural endpoint can separate samplers. This cell is where Ref-TM can actually move."
+  },
+  {
+   "experiment": "experiment3_high",
+   "mask_id": "fraction100_random_block1_family",
+   "sampler": "probe5",
+   "scope": "extension",
+   "condition_id": "experiment3_high_fraction100_random_block1_family_probe5",
+   "role": "dynamic_range",
+   "note": "25 % conditioning sits at the unconditional background, where no structural endpoint can separate samplers. This cell is where Ref-TM can actually move."
+  },
+  {
+   "experiment": "experiment4",
+   "mask_id": "fraction0_random_block1_family",
+   "sampler": "entropy_bounded",
+   "scope": "extension",
+   "condition_id": "experiment4_fraction0_random_block1_family_entropy_bounded",
+   "role": "primary",
+   "note": "entropy-bounded grouping at fixed tolerance; the endpoint is forward passes to completion, not quality alone"
+  },
+  {
+   "experiment": "experiment4",
+   "mask_id": "fraction10_random_block1_family",
+   "sampler": "entropy_bounded",
+   "scope": "extension",
+   "condition_id": "experiment4_fraction10_random_block1_family_entropy_bounded",
+   "role": "primary",
+   "note": "entropy-bounded grouping at fixed tolerance; the endpoint is forward passes to completion, not quality alone"
+  },
+  {
+   "experiment": "experiment4",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "entropy_bounded",
+   "scope": "extension",
+   "condition_id": "experiment4_fraction25_random_block1_family_entropy_bounded",
+   "role": "primary",
+   "note": "entropy-bounded grouping at fixed tolerance; the endpoint is forward passes to completion, not quality alone"
+  },
+  {
+   "experiment": "experiment4",
+   "mask_id": "fraction50_random_block1_family",
+   "sampler": "entropy_bounded",
+   "scope": "extension",
+   "condition_id": "experiment4_fraction50_random_block1_family_entropy_bounded",
+   "role": "primary",
+   "note": "entropy-bounded grouping at fixed tolerance; the endpoint is forward passes to completion, not quality alone"
+  },
+  {
+   "experiment": "experiment4",
+   "mask_id": "fraction100_random_block1_family",
+   "sampler": "entropy_bounded",
+   "scope": "extension",
+   "condition_id": "experiment4_fraction100_random_block1_family_entropy_bounded",
+   "role": "primary",
+   "note": "entropy-bounded grouping at fixed tolerance; the endpoint is forward passes to completion, not quality alone"
+  }
+ ],
+ "pilot": [
+  {
+   "experiment": "pilot",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "confidence",
+   "scope": "design",
+   "condition_id": "pilot_fraction25_random_block1_family_confidence",
+   "role": "pilot"
+  },
+  {
+   "experiment": "pilot",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "probe5",
+   "scope": "design",
+   "condition_id": "pilot_fraction25_random_block1_family_probe5",
+   "role": "pilot"
+  },
+  {
+   "experiment": "pilot",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "probe10",
+   "scope": "design",
+   "condition_id": "pilot_fraction25_random_block1_family_probe10",
+   "role": "pilot"
+  },
+  {
+   "experiment": "pilot",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "probe5_phased",
+   "scope": "design",
+   "condition_id": "pilot_fraction25_random_block1_family_probe5_phased",
+   "role": "pilot"
+  },
+  {
+   "experiment": "pilot",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "probe10_phased",
+   "scope": "design",
+   "condition_id": "pilot_fraction25_random_block1_family_probe10_phased",
+   "role": "pilot"
+  },
+  {
+   "experiment": "pilot",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "attention_dapd",
+   "scope": "design",
+   "condition_id": "pilot_fraction25_random_block1_family_attention_dapd",
+   "role": "pilot"
+  },
+  {
+   "experiment": "pilot",
+   "mask_id": "fraction25_random_block1_family",
+   "sampler": "margin",
+   "scope": "design",
+   "condition_id": "pilot_fraction25_random_block1_family_margin",
+   "role": "pilot"
+  }
+ ]
+}

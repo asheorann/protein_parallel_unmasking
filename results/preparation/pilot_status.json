@@ -1,0 +1,65 @@
+{
+ "status": "rejected",
+ "written": "2026-11-29T14:42:06.919281",
+ "measured": {
+  "probe5": {
+   "name": "probe5",
+   "firing_fraction": 0.22600000000000006,
+   "decision_coverage": 0.33933333333333326,
+   "candidate_coverage": 0.07811904761904762,
+   "factorization_improvement": 0.0002897509630335601,
+   "confidence_cost": 0.0006430568933542083,
+   "nfe": 150.0,
+   "seconds": 0.5926666666666666,
+   "passes": false
+  },
+  "probe10": {
+   "name": "probe10",
+   "firing_fraction": 0.5820000000000001,
+   "decision_coverage": 0.7686666666666666,
+   "candidate_coverage": 0.13586447996447992,
+   "factorization_improvement": 0.00033322034141210124,
+   "confidence_cost": 0.0014791002442505659,
+   "nfe": 200.0,
+   "seconds": 0.6916666666666667,
+   "passes": false
+  },
+  "probe5_phased": {
+   "name": "probe5_phased",
+   "firing_fraction": 0.39133333333333337,
+   "decision_coverage": 0.6126666666666668,
+   "candidate_coverage": 0.14744444444444446,
+   "factorization_improvement": -8.91255061188457e-05,
+   "confidence_cost": -0.0023205547978559136,
+   "nfe": 195.0,
+   "seconds": 0.7097333333333332,
+   "passes": false
+  },
+  "probe10_phased": {
+   "name": "probe10_phased",
+   "firing_fraction": 0.5966666666666666,
+   "decision_coverage": 0.9086666666666666,
+   "candidate_coverage": 0.23533639138639142,
+   "factorization_improvement": 0.00045656460722589355,
+   "confidence_cost": 0.0005320936315170629,
+   "nfe": 290.0,
+   "seconds": 0.8232666666666667,
+   "passes": false
+  }
+ },
+ "failed": {
+  "probe5": [
+   "factorization",
+   "coverage"
+  ],
+  "probe10": [
+   "factorization"
+  ],
+  "probe5_phased": [
+   "factorization"
+  ],
+  "probe10_phased": [
+   "factorization"
+  ]
+ }
+}
