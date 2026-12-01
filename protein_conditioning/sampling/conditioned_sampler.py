@@ -75,7 +75,8 @@ def sample_conditioned(model, fam_pattern, fam_given, rule="confidence",
                        confidence_floor=None,
                        hide_family=False, tolerance=4.0, attn_layers=None,
                        tau_attention=None,
-                       keep_invariant=True, max_steps=None, log_every=1):
+                       keep_invariant=True, max_steps=None, log_every=1,
+                       dependency_control="true", trace=None):
     """Generate one sequence under a partial family (or exact) constraint.
 
     fam_pattern  (L,) int   reference family label at every position
@@ -91,6 +92,8 @@ def sample_conditioned(model, fam_pattern, fam_given, rule="confidence",
     """
     if rule not in RULES:
         raise KeyError("unknown rule %r; have %s" % (rule, RULES))
+    if dependency_control not in ("true", "coverage", "shuffled"):
+        raise ValueError("invalid dependency_control")
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     bud = Budget().start()
@@ -214,6 +217,10 @@ def sample_conditioned(model, fam_pattern, fam_given, rule="confidence",
                         model, ids, fam, pool, avail, budget=bud, bind=bind,
                         base_logits=id_logits,
                         hide_family=hide_family, fam_given=fam_given)
+                    from protein_conditioning.rerun.selector_replay import control_matrix
+                    if trace is not None:
+                        trace(dict(kind="refresh", step=step, dep=dep.copy(), known=known.copy(), probe_positions=pool.copy(), probe_tokens=np.asarray(ex.get("probe_tokens", []))))
+                    dep = control_matrix(dep, known, dependency_control, seed + 100003 * step)
                     cache.put(dep, known, probed=pool)
                     info["refreshed"] = True
                     info["refresh_extras"] = ex
@@ -246,6 +253,8 @@ def sample_conditioned(model, fam_pattern, fam_given, rule="confidence",
             sel = conf_sel
         info.update(position_selectors.firing(sel, conf_sel))
 
+        if trace is not None:
+            trace(dict(kind="step", step=step, ids=ids[0].cpu().numpy().copy(), fam=fam[0].cpu().numpy().copy(), avail=avail.copy(), conf=conf.copy(), probs=clean.cpu().numpy().copy(), proposal=tok.cpu().numpy().copy(), entropy=ent.copy(), selected=sel.copy()))
         t = torch.as_tensor(sel, dtype=torch.long, device=device)
         chosen = tok[t]
         ids[0, t] = chosen

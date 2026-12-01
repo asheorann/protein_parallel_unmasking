@@ -60,7 +60,7 @@ class ESMFoldScorer:
         alone can be high for a confidently predicted single long helix.
         """
         out = {"plddt": [], "ptm": [], "pae": [], "plddt_res": [],
-               "ca": [], "cb": [], "o_atom": []}
+               "ca": [], "cb": [], "o_atom": [], "atom14": [], "atom14_exists": []}
         for i in range(0, len(seqs), batch_size):
             chunk = seqs[i:i + batch_size]
             enc = self.tok(chunk, return_tensors="pt",
@@ -109,6 +109,9 @@ class ESMFoldScorer:
                         pae[b][:n, :n].float().mean()))
                 pos = o["positions"][-1, b][:n].float().cpu().numpy()
                 out["ca"].append(pos[:, 1])
+                out["atom14"].append(pos)
+                exists = o.get("atom14_atom_exists")
+                out["atom14_exists"].append(exists[b][:n].bool().cpu().numpy() if exists is not None else None)
                 # `positions` is atom14, ordered N, CA, C, O, CB, ... so CB
                 # is index 4 and index 3 is the BACKBONE OXYGEN. An earlier
                 # version of this file took index 3 and called it CB, which

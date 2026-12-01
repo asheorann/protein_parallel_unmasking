@@ -140,6 +140,9 @@ def primary_comparisons():
     """
     arms, ablation, _ = _dependency_arms()
     primary = arms[0]
+    # The rejected pilot supplies fallback probe5/probe10 arms; match the
+    # ablation to the actual parent configuration, not the first arm.
+    ablation_parent = ablation.removesuffix("_family_hidden")
     e1 = "experiment1_fraction25_random_block1_family_confidence"
     e3 = "experiment3_fraction25_random_block1_family_"
     return [
@@ -167,7 +170,7 @@ def primary_comparisons():
              note="the two dependency SIGNALS, same candidate pool and "
                   "selector, each with its own threshold"),
         dict(name="family-aware against family-hidden scoring",
-             a=e3 + primary, b=e3 + ablation, endpoint="plddt",
+             a=e3 + ablation_parent, b=e3 + ablation, endpoint="plddt",
              note="does the constraint help dependency ESTIMATION"),
         dict(name="mechanism diagnostic (primary)",
              a=e3 + primary, b=e1, endpoint="mean_factorization_error",

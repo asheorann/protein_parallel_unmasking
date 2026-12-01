@@ -52,7 +52,7 @@ def get_model(checkpoint, device):
 
 @torch.no_grad()
 def trajectory_error(model, fam_pattern, fam_given, log, device, bind=True,
-                     max_steps=None, min_group=2):
+                     max_steps=None, min_group=2, selected_steps=None):
     """Mean factorization error over every multi-position group in one run.
 
     Steps that commit a single position are skipped: with one member there is
@@ -74,7 +74,7 @@ def trajectory_error(model, fam_pattern, fam_given, log, device, bind=True,
     for rec in steps:
         sel = [int(i) for i in rec.get("selected", [])]
         toks = [int(v) for v in rec.get("tokens", [])]
-        if len(sel) >= min_group:
+        if len(sel) >= min_group and (selected_steps is None or rec["step"] in selected_steps):
             base, _ = model(ids, fam, bind=bind)
             n_eval += 1
             p_base = torch.softmax(base[0].double(), -1)[:, aa_index]

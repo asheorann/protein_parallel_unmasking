@@ -489,9 +489,10 @@ def figure7():
     rows, _ = load(["experiment1", "experiment3"])
     rows = [r for r in rows
             if r["mask_id"] == "fraction25_random_block1_family"]
-    # from the manifest, so the figure follows whatever the pilot froze
-    order = ["confidence"] + [s for s in samplers_in("experiment3")
-                              if s != "confidence"]
+    # Condition ID, not internal sampler kind: confidence_100/150/200 are distinct.
+    for r in rows:
+        r["plot_arm"] = r["condition_id"].split("_family_", 1)[-1]
+    order = ["confidence"] + sorted({r["plot_arm"] for r in rows} - {"confidence"})
     panels = [("plddt", "pLDDT (primary)"),
               ("reference_tm", "reference TM-score"),
               ("diversity", "diversity"),
@@ -503,7 +504,7 @@ def figure7():
     for ax, (key, label) in zip(axes, panels):
         names, vals, los, his, cols = [], [], [], [], []
         for s in order:
-            sub = [r for r in rows if r["sampler"] == s]
+            sub = [r for r in rows if r["plot_arm"] == s]
             m, lo, hi = _mean_ci(sub, key)
             if m is None:
                 continue
@@ -523,7 +524,7 @@ def figure7():
                  "mask (final panel)", x=0.005, ha="left", fontsize=10.5,
                  color=INK, y=1.06)
     for s in order:
-        sub = [r for r in rows if r["sampler"] == s]
+        sub = [r for r in rows if r["plot_arm"] == s]
         if not sub:
             continue
         vals = []
@@ -549,8 +550,9 @@ def figure8():
     for ax, xkey, xlabel in ((axes[0], "total_nfe", "forward passes"),
                              (axes[1], "seconds", "runtime (s)")):
         drew = False
-        for s in sorted({r["sampler"] for r in rows}):
-            sub = [r for r in rows if r["sampler"] == s]
+        for cid in sorted({r["condition_id"] for r in rows}):
+            sub = [r for r in rows if r["condition_id"] == cid]
+            s = cid.replace("experiment3_high_", "").replace("experiment3_", "").replace("experiment1_", "").replace("experiment4_", "").replace("_random_block1_family_", " ")
             mq, _, _ = _mean_ci(sub, "plddt")
             if mq is None:
                 continue
