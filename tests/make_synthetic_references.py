@@ -7,7 +7,7 @@ construction, block selection and the bits accounting, which is all pure
 combinatorics over the family pattern. It is NOT enough to test the buried
 strategy's biology, only its mechanics.
 
-    python tests/make_fixture.py            # -> results/preparation/references.json
+    python tests/make_synthetic_references.py   # -> results/preparation/references.json
 """
 import json
 import os
