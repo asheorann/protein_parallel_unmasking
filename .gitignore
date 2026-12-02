@@ -1,0 +1,10 @@
+# Weights and corpora: too large to ship, and recoverable. See SETUP.md.
+ckpt/**/*.pt
+data/swissprot_train.txt
+data/swissprot_dev.txt
+data/clustered_cath/train_purged.txt
+data/cath_domains/
+venv2/
+logs/
+__pycache__/
+*.pyc

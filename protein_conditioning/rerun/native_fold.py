@@ -83,8 +83,13 @@ def run_panel(a,scorer,panel_name):
 def rescore_original(validated,folder):
     """CPU: identical full-length TM-align convention for old and new outputs."""
     ids=sorted(validated)
-    for file in sorted((ROOT/'results'/'generated').glob('experiment*.json')):
-        folded=ROOT/'results'/'folded'/file.name; coord=folded.with_name(folded.stem+'_ca.npz')
+    # paths.GENERATED/FOLDED, not ROOT/'results', so that PFC_RESULTS can point
+    # this at a second backbone's panel. Both panels are then rescored by the
+    # SAME TM-align convention, which is the only reason their TM-scores may be
+    # drawn on one axis. Give the second panel its own RERUN_OUT, or its
+    # rescored files collide with the first panel's by condition id.
+    for file in sorted(Path(paths.GENERATED).glob('experiment*.json')):
+        folded=Path(paths.FOLDED)/file.name; coord=folded.with_name(folded.stem+'_ca.npz')
         if not folded.exists() or not coord.exists(): continue
         g=read(file); f=read(folded)
         if f.get('source_fingerprint')!=g.get('fingerprint'): raise ValueError(f'legacy fingerprint mismatch {file.name}')

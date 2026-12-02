@@ -123,14 +123,35 @@ def check_family_table(ck, masks):
 
 
 def load_arm(path, device):
-    """Load a trained checkpoint. Same format the training script wrote."""
+    """Load a trained checkpoint. Same format the training script wrote.
+
+    A checkpoint carrying an `esm` fingerprint was trained with a frozen
+    ESM-2 identity channel, which is NOT in the file: the same encoder must be
+    rebuilt and attached, or the trainable projection reads garbage. Identity
+    is checked rather than assumed, because a silently different encoder would
+    generate confidently and mean nothing -- the same failure mode the family
+    table check above exists for.
+    """
     ck = torch.load(path, map_location="cpu", weights_only=False)
     a = ck["args"]
+    esm = None
+    if ck.get("esm"):
+        from protein_conditioning.esm_features import FrozenESM2
+        want = ck["esm"]
+        esm = FrozenESM2(want["name"], device=device, layer=want["layer"])
+        if esm.dim != want["dim"]:
+            raise SystemExit(
+                "frozen encoder %s now has dim %d, trained against %d"
+                % (want["name"], esm.dim, want["dim"]))
     m = MDM(a["d"], a["layers"], a["heads"], a["max_len"],
             n_fam=ck["n_fam"],
-            fam_lut=(np.array(ck["fam_lut"]) if ck["n_fam"] else None))
+            fam_lut=(np.array(ck["fam_lut"]) if ck["n_fam"] else None),
+            esm_dim=(esm.dim if esm else None))
     m.load_state_dict(ck["model"])
-    return m.eval().to(device), ck
+    m = m.eval().to(device)
+    if esm is not None:
+        m.attach_esm(esm.to(device))
+    return m, ck
 
 
 def sampler_kwargs(spec, defaults):

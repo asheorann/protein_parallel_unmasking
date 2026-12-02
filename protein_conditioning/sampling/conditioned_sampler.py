@@ -97,6 +97,8 @@ def sample_conditioned(model, fam_pattern, fam_given, rule="confidence",
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     bud = Budget().start()
+    if getattr(model, "esm_dim", None):
+        model.esm.reset_stats()     # so frozen cost is attributed per cell
 
     fam_pattern = np.asarray(fam_pattern, dtype=np.int64)
     fam_given = np.asarray(fam_given, dtype=bool)
@@ -325,6 +327,7 @@ def sample_conditioned(model, fam_pattern, fam_given, rule="confidence",
              if r.get("mean_committed_prob") is not None]))
         if any(r.get("mean_committed_prob") is not None for r in log) else None,
     )
+    bud.note_frozen(model)
     return dict(sequence=seq, log=log, budget=bud.as_dict(), summary=summary)
 
 

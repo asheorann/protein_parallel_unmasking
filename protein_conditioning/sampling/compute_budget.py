@@ -40,6 +40,8 @@ class Budget:
         self.seconds_total = 0.0
         self.seconds_scoring = 0.0   # time inside dependency work
         self.seconds_attention = 0.0  # extra time from extracting attention
+        self.frozen_calls = 0     # frozen ESM-2 forwards, if attached
+        self.frozen_seconds = 0.0
         self._t0 = None
 
     def start(self):
@@ -72,10 +74,35 @@ class Budget:
         self.attn_calls += 1
         self.seconds_attention += seconds
 
+    def note_frozen(self, model):
+        """Charge the frozen ESM-2 identity channel, if there is one.
+
+        Every model call -- generation step AND dependency probe -- drags a
+        frozen 150 M forward behind it, because the encoder must see the live
+        mask and so nothing can be precomputed. Reporting NFE alone would
+        make the ESM-2 arm look as cheap as the from-scratch one. Called once
+        at the end of a cell: the encoder counts its own calls and seconds.
+
+        `frozen_seconds` is a SUBSET of `seconds_total`, not an addition to
+        it: the frozen forward happens inside the timed region. It is split
+        out so a reader can see how much of the arm's wall clock is the
+        pretrained prior rather than the sampler.
+        """
+        esm = getattr(model, "esm", None) if getattr(
+            model, "esm_dim", None) else None
+        if esm is None:
+            return self
+        self.frozen_calls += int(esm.stats["calls"])
+        self.frozen_seconds += float(esm.stats["seconds"])
+        esm.reset_stats()
+        return self
+
     def as_dict(self):
         return dict(gen_nfe=self.gen_nfe, probe_nfe=self.probe_nfe,
                     total_nfe=self.gen_nfe + self.probe_nfe,
                     model_calls=self.model_calls, attn_calls=self.attn_calls,
                     seconds_total=round(self.seconds_total, 3),
                     seconds_scoring=round(self.seconds_scoring, 3),
-                    seconds_attention=round(self.seconds_attention, 3))
+                    seconds_attention=round(self.seconds_attention, 3),
+                    frozen_calls=self.frozen_calls,
+                    frozen_seconds=round(self.frozen_seconds, 3))

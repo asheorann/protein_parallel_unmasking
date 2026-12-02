@@ -78,11 +78,27 @@ class MDM(nn.Module):
     """One backbone, two heads. `n_fam=0` gives the flat baseline."""
 
     def __init__(self, d=512, layers=12, heads=8, max_len=256, n_fam=0,
-                 drop=0.0, fam_lut=None):
+                 drop=0.0, fam_lut=None, esm_dim=None):
+        """`esm_dim` set -> the identity channel is a frozen ESM-2 feature.
+
+        The learned identity embedding is then replaced by a trainable
+        projection of hidden states supplied by `protein_conditioning.
+        esm_features.FrozenESM2`, attached with `attach_esm`. Everything else
+        -- family embedding, positions, blocks, both heads, binding -- is
+        unchanged, and so is the `(ids, fam, pad_mask) -> (id_logits,
+        fam_logits)` interface, which is why no sampler, selector, probe or
+        evaluation stage needs editing.
+        """
         super().__init__()
         self.n_fam = n_fam
         self.max_len = max_len
-        self.id_emb = nn.Embedding(N_AA + 1, d)          # 20 aa + id-mask
+        self.esm_dim = esm_dim
+        if esm_dim:
+            # The frozen encoder is NOT held as a submodule: see attach_esm.
+            self.esm_proj = nn.Linear(esm_dim, d)
+            self._esm = []
+        else:
+            self.id_emb = nn.Embedding(N_AA + 1, d)      # 20 aa + id-mask
         if n_fam:
             self.fam_emb = nn.Embedding(n_fam + 1, d)    # families + fam-mask
             self.register_buffer(
@@ -99,6 +115,41 @@ class MDM(nn.Module):
         self.id_head = nn.Linear(d, N_AA)
         self.fam_head = nn.Linear(d, n_fam) if n_fam else None
         self.apply(self._init)
+
+    def attach_esm(self, esm):
+        """Hold the frozen encoder without registering it.
+
+        Kept in a plain list so `nn.Module.__setattr__` never sees it: the
+        150 M frozen parameters stay out of `state_dict()`, out of
+        `parameters()` and therefore out of the optimizer. A checkpoint of
+        this model is ~38 M and reproduces only if the same frozen encoder is
+        attached, which is why `esm` identity is recorded in the sidecar.
+        """
+        if not self.esm_dim:
+            raise ValueError("model was built without esm_dim")
+        if esm.dim != self.esm_dim:
+            raise ValueError(f"esm dim {esm.dim} != built for {self.esm_dim}")
+        self._esm = [esm]
+        return self
+
+    @property
+    def esm(self):
+        if not self.esm_dim:
+            return None
+        if not self._esm:
+            raise RuntimeError("frozen ESM-2 not attached; call attach_esm")
+        return self._esm[0]
+
+    def _identity_features(self, ids, pad_mask):
+        """The identity channel: learned embedding, or frozen ESM-2.
+
+        `ids` is passed through untouched, so masked positions reach ESM-2 as
+        <mask>. Nothing here may substitute a true residue at a masked
+        position -- that is the leakage the whole design hinges on.
+        """
+        if self.esm_dim:
+            return self.esm_proj(self.esm.embed(ids, pad_mask))
+        return self.id_emb(ids)
 
     @staticmethod
     def _init(m):
@@ -117,7 +168,7 @@ class MDM(nn.Module):
         transfer. Returns (h, attns) when requested, else h as before.
         """
         B, L = ids.shape
-        x = self.id_emb(ids) + self.pos(
+        x = self._identity_features(ids, pad_mask) + self.pos(
             torch.arange(L, device=ids.device))[None]
         if self.n_fam:
             x = x + self.fam_emb(fam)

@@ -53,13 +53,28 @@ PILOT_STATUS = os.path.join(PREPARATION, "pilot_status.json")
 FEASIBILITY = os.path.join(PREPARATION, "feasibility.md")
 
 # per-condition stage outputs
-GENERATED = os.path.join(ROOT, "results", "generated")
-FOLDED = os.path.join(ROOT, "results", "folded")
-REFERENCE_TM = os.path.join(ROOT, "results", "reference_tm")
-SEQUENCE_METRICS = os.path.join(ROOT, "results", "sequence_metrics")
-LOCAL_STRUCTURE = os.path.join(ROOT, "results", "local_structure")
-FACTORIZATION = os.path.join(ROOT, "results", "factorization")
-ANALYSIS = os.path.join(ROOT, "results", "analysis")
+#
+# PFC_RESULTS redirects them, so a second backbone's panel is written beside
+# the first instead of over it:
+#
+#     PFC_RESULTS=results_esm150m bash run/esm_panel.sh
+#
+# PREPARATION IS DELIBERATELY NOT REDIRECTED. Both panels must condition on
+# the identical frozen references and masks, or the from-scratch model stops
+# being a no-pretrain ablation and becomes a differently-conditioned
+# experiment. The manifest stays shared for the same reason: it defines which
+# conditions exist, not what any backbone produced.
+_OUT = os.environ.get("PFC_RESULTS") or "results"
+if not os.path.isabs(_OUT):
+    _OUT = os.path.join(ROOT, _OUT)
+RESULTS = _OUT
+GENERATED = os.path.join(_OUT, "generated")
+FOLDED = os.path.join(_OUT, "folded")
+REFERENCE_TM = os.path.join(_OUT, "reference_tm")
+SEQUENCE_METRICS = os.path.join(_OUT, "sequence_metrics")
+LOCAL_STRUCTURE = os.path.join(_OUT, "local_structure")
+FACTORIZATION = os.path.join(_OUT, "factorization")
+ANALYSIS = os.path.join(_OUT, "analysis")
 MANIFEST = os.path.join(ROOT, "results", "manifest.json")
 
 # stage -> directory. The stage name is what drivers and the README use.

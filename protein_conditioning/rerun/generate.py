@@ -85,14 +85,14 @@ def resolve_tau(a, model_id):
     a.tau=t
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument('--model',choices=['mdm','dplm'],required=True); p.add_argument('--ckpt',default='ckpt/clustered_cath/dms6.pt'); p.add_argument('--dplm',default='airkingbd/dplm_150m'); p.add_argument('--device',default='cuda'); p.add_argument('--panel',choices=['pilot','final'],default='final'); p.add_argument('--fractions',nargs='+',type=int,default=[0,25,70,100]); p.add_argument('--arms',nargs='+',choices=['confidence','exact','pattern_shuffle','true','coverage','shuffled','family_hidden','matched','native'],default=['confidence']); p.add_argument('--seeds',nargs='+',type=int,default=[0,1]); p.add_argument('--tau',type=float); p.add_argument('--probes',type=int,default=10); p.add_argument('--refresh',default='fixed10'); p.add_argument('--steps',type=int,default=100); p.add_argument('--matched-steps',type=int); p.add_argument('--limit',type=int); p.add_argument('--exploratory',action='store_true'); p.add_argument('--trace-seeds',nargs='*',type=int,default=[0]); a=p.parse_args()
+    p=argparse.ArgumentParser(); p.add_argument('--model',choices=['mdm','dplm','esm'],required=True); p.add_argument('--ckpt',default='ckpt/clustered_cath/dms6.pt'); p.add_argument('--dplm',default='airkingbd/dplm_150m'); p.add_argument('--device',default='cuda'); p.add_argument('--panel',choices=['pilot','final'],default='final'); p.add_argument('--fractions',nargs='+',type=int,default=[0,25,70,100]); p.add_argument('--arms',nargs='+',choices=['confidence','exact','pattern_shuffle','true','coverage','shuffled','family_hidden','matched','native'],default=['confidence']); p.add_argument('--seeds',nargs='+',type=int,default=[0,1]); p.add_argument('--tau',type=float); p.add_argument('--probes',type=int,default=10); p.add_argument('--refresh',default='fixed10'); p.add_argument('--steps',type=int,default=100); p.add_argument('--matched-steps',type=int); p.add_argument('--limit',type=int); p.add_argument('--exploratory',action='store_true'); p.add_argument('--trace-seeds',nargs='*',type=int,default=[0]); a=p.parse_args()
     if any(x<0 or x>100 for x in a.fractions): p.error('fractions must be in [0,100]')
     dep_arms={'true','coverage','shuffled','family_hidden'}
     if 'native' in a.arms and (a.model!='dplm' or a.fractions!=[0]): p.error('native DPLM arm is unconditional only')
     if 'matched' in a.arms and not a.matched_steps: p.error('provide --matched-steps from actual measured probe NFE')
     if a.model=='dplm' and 'family_hidden' in a.arms: p.error('DPLM has no learned family channel')
     masks=read(paths.PILOT_MASKS if a.panel=='pilot' else paths.MASKS); lut=np.array(masks['fam_lut']); panel=refs(a.panel=='pilot')[:a.limit]
-    if a.model=='mdm':
+    if a.model in ('mdm','esm'):
         from protein_conditioning.experiments.generate_sequences import load_arm,check_family_table,checkpoint_digest
         model,ck=load_arm(a.ckpt,a.device); check_family_table(ck,masks); model_id=checkpoint_digest(a.ckpt)
     else: model=load_dplm(a.dplm,lut,a.device); model_id=a.dplm
