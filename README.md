@@ -216,7 +216,9 @@ these before anything is folded.
 protein_conditioning/
   experiment_plan.py            every condition; the source of truth
   paths.py                      condition id -> file path at every stage
-  model.py                      the denoiser (copied, plus an attention hook)
+  model.py                      the denoiser; esm_dim switches the identity channel
+  esm_features.py               FrozenESM2, the frozen ESM-2-150M channel (not an nn.Module)
+  train_two_level.py            the training loop, arms flat and hier
   preparation/                  CPU. structures, annotations, windows, masks
     fetch_structures.py         download the CATH domain coordinates
     annotate_residues.py        per-residue secondary structure and burial
@@ -234,9 +236,12 @@ protein_conditioning/
     compute_budget.py           forward passes, model calls, wall clock
   evaluation/                   folding, reference TM-score, secondary structure
   experiments/generate_sequences.py   the driver; manifest-driven, resumable
-  analysis/                     not written yet
-docs/01_preparation.md          how references and positions are chosen
-tests/                          CPU unit tests, plus smoke_test_gpu.py
+  analysis/                     load_results, experiment1_gate, statistics, figures
+  rerun/                        the v3 protocol: DPLM arms, native controls, audits
+paper_figures/                  the manuscript figures; CAPTIONS.md holds every caption
+docs/01..04_*.md                preparation, evaluation, audit fixes, the ESM backbone
+tests/                          CPU unit tests; test_esm_hybrid.py is the leakage guard
+code_bundle/                    generated source snapshot; see below
 results/<stage>/<condition>.json   one file per condition per stage
 ```
 
@@ -254,22 +259,92 @@ experiment4_fraction50_random_block1_family_entropy_bounded
 
 ## State of the code
 
-| part | status |
+Everything below has been executed; the table that used to sit here described
+the code before any of it had run.
+
+| part | state |
 |---|---|
-| preparation: windows, masks, bits, burial | written, unit-tested on CPU |
-| position selectors, cache, refresh schedules | written, unit-tested on CPU |
-| sampler, probes, attention | written, **needs the GPU smoke test** |
-| generation driver | written, needs the smoke test |
-| folding, reference TM, secondary structure | copied from the previous project |
-| scoring stages and the factorization diagnostic | written, need the GPU smoke test |
-| statistics | written, unit-tested on CPU |
-| the eight figures | written, render on partial data |
+| preparation: windows, masks, bits, burial | run; ten references and every mask frozen |
+| position selectors, cache, refresh schedules | run; unit-tested on CPU |
+| sampler, probes, attention | run across all 32 conditions |
+| three trained backbones | from scratch (38 M, CE 3.137 bits/residue), frozen ESM-2-150M + 38 M trainable (3.032), DPLM-150M zero-shot |
+| folding, reference TM, local structure, factorization | run; five seeds over ten proteins |
+| statistics and figures | five figures, three model series, each shipping its own table |
 | external audit of 2026-11-29 | 11 issues raised, 10 real, all closed (`docs/03_audit_fixes.md`) |
-| per-experiment analysis write-ups | experiment1 gate written; 2, 3, 4 and pilot pending |
 
-Nothing in `sampling/conditioned_sampler.py`, `dependency_probes.py` or
-`dependency_attention.py` has been executed, because the machine they were
-written on has no torch. `tests/smoke_test_gpu.py` is the gate for all three.
+Known negatives, stated here because they are the result rather than a gap:
+partial family conditioning does not recover the reference fold below 100 %
+conditioning on any of the three models; no decoding rule beats confidence at
+matched compute; and the family-hidden ablation returns byte-identical
+sequences on both of our backbones. `paper_figures/CAPTIONS.md` carries the
+intervals.
 
-What was reused from the previous project, verbatim or modified, is listed file
-by file in `REUSE.md`.
+What was reused from the previous project, verbatim or modified, is listed
+file by file in `REUSE.md`.
+
+---
+
+## Documentation map
+
+One README — this file. Everything else is a named document, so nothing has to
+be opened to find out what it is.
+
+| file | what is in it |
+|---|---|
+| `SETUP.md` | what to download or copy, in what order, on which machine |
+| `paper_figures/CAPTIONS.md` | **every figure caption, with its numbers.** The figures carry no prose at all — no annotations, footnotes or panel titles — so this is the only place the captions exist. Read it before quoting a figure. |
+| `docs/01_preparation.md` | how the ten references and the conditioned positions are chosen |
+| `docs/02_evaluation.md` | the scoring stages and what each metric does and does not mean |
+| `docs/03_audit_fixes.md` | the external audit and every fix |
+| `docs/04_esm_backbone.md` | the frozen ESM-2 channel: rationale, the leakage rule, two limitations |
+| `RERUN_V2.md`, `RERUN_V3.md` | the rerun protocols, including the exploratory-run rules |
+| `REUSE.md` | what came from the previous project, file by file |
+
+---
+
+## The code bundle
+
+`code_bundle/` is a self-contained source snapshot for handing in: `code/` plus
+`code.zip`, the same tree as one file. About 300 KB.
+
+**It is generated, not maintained.** Every file in it is copied from this tree
+by `run/make_code_bundle.sh`. Edit the root and re-run the generator; editing
+the snapshot directly leaves two versions of `model.py` in one repository, with
+the one that runs not being the one that changed, and the next rebuild
+discards it silently. The generator also byte-compiles the snapshot and runs
+the leakage guard and the undefined-name check *from inside it*, rather than
+trusting that the copy worked.
+
+```bash
+bash run/make_code_bundle.sh
+```
+
+### What the snapshot leaves out, and how to get it back
+
+| missing | size | how |
+|---|---|---|
+| `ckpt/**/*.pt` | ~150 MB each | `sbatch run/train_esm_hybrid.sh` (3 h 23 m, one A100). The `.json` sidecars **are** included, so check the retrain against the recorded final `ce_id` — 2.1017 nats frozen-ESM-2, 2.1743 from scratch — rather than trusting it. |
+| `data/clustered_cath/train_purged.txt` | 25 MB | 158,590 SwissProt sequences, length-filtered to [40, 254], homology-purged of BLAST neighbours (E <= 1e-3, depth 2) of the 128 held-out CATH domains. `SETUP.md`. |
+| `data/swissprot_dev.txt` | 19 MB | validation split, same source |
+| `data/cath_domains/*.pdb` | ~15 MB | `preparation/fetch_structures.py` |
+| `results/`, `results_esm150m/` | ~200 MB | `run/prepare.sh`, the experiment drivers, then `run/evaluate.sh`; the ESM panel is `run/esm_figure_panel.sh` (~1 h 20 m) |
+| `facebook/esmfold_v1`, `facebook/esm2_t30_150M_UR50D`, `airkingbd/dplm_150m` | 2.6 GB / 600 MB / 600 MB | HuggingFace, on first use |
+| rendered `.pdf` / `.png` figures | 4 MB | `cd paper_figures && python make_figures.py --repo .. --esm-results results_esm150m`. The `.tsv` tables they plot **are** included, so every plotted number is in the snapshot as text. |
+
+### One caveat on its contents
+
+`protein_conditioning/analysis/primary.py`, `run/continue_experiments.sh` and
+`run/verify_with_repo_scripts.sh` are in the snapshot because they are in the
+working tree and appear to be in use, but they have no git history of their
+own and were not reviewed.
+
+---
+
+## One thing to know before reading any number
+
+All TM-scores in the figures come from **one** scorer: the v3 full-length
+reference-normalised TM-align with a deterministic permuted-reference pairing.
+The ordinary `score_reference_tm` stage uses an older cropped-permuted
+convention, and the two must never be mixed on one axis — which is why
+`run/esm_figure_panel.sh` rescores its panel at stage 4 instead of reading the
+stage output. `paper_figures/pfclib.py` reads only the rescored files.
