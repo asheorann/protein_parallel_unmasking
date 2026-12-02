@@ -286,8 +286,9 @@ file by file in `REUSE.md`.
 
 ## Documentation map
 
-One README — this file. Everything else is a named document, so nothing has to
-be opened to find out what it is.
+One README at the root — this file. Everything else is a named document, so
+nothing has to be opened to find out what it is. The single exception is
+`tests/README.md`, which documents how to run the suite and belongs beside it.
 
 | file | what is in it |
 |---|---|
@@ -299,6 +300,7 @@ be opened to find out what it is.
 | `docs/04_esm_backbone.md` | the frozen ESM-2 channel: rationale, the leakage rule, two limitations |
 | `RERUN_V2.md`, `RERUN_V3.md` | the rerun protocols, including the exploratory-run rules |
 | `REUSE.md` | what came from the previous project, file by file |
+| `tests/README.md` | what each test protects, and how to run a suite with no pytest |
 
 ---
 

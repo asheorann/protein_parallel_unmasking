@@ -2,12 +2,12 @@
 # Rebuild code_bundle/ -- the self-contained source snapshot handed in with the
 # write-up -- and code_bundle/code.zip from it.
 #
-# ONE README. The snapshot has exactly one file named README.md, code/README.md,
-# which is this repository's own and is the single entry point. Everything else
-# is a named document (CAPTIONS.md, SETUP.md, docs/01..04, RERUN_V*.md,
-# REUSE.md) so nothing has to be opened to discover what it is. tests/README.md
-# is excluded deliberately: it predates the test suite it describes, naming
-# files that no longer exist. See "Documentation map" in README.md.
+# ONE README AT THE ROOT. code/README.md is this repository's own and is the
+# single entry point. Everything else is a named document (CAPTIONS.md,
+# SETUP.md, docs/01..04, RERUN_V*.md, REUSE.md) so nothing has to be opened to
+# discover what it is. tests/README.md is the one exception and is included: it
+# documents how to run a suite that has no pytest, which belongs next to the
+# suite rather than in the entry point. See "Documentation map" in README.md.
 #
 # READ THIS BEFORE EDITING ANYTHING UNDER code_bundle/. That directory is a
 # GENERATED SNAPSHOT, not a second copy to maintain. Every file in it comes
@@ -41,10 +41,7 @@ mkdir -p "$STAGE"
 
 # Source trees: code and documentation only. --prune-empty-dirs keeps the
 # snapshot from sprouting empty directories where data used to be.
-# Rule ORDER matters: rsync takes the first match, so the exclude has to come
-# before the --include='*.md' that would otherwise claim it.
 rsync -a --prune-empty-dirs \
-      --exclude='tests/README.md' \
       --include='*/' \
       --include='*.py' --include='*.sh' --include='*.md' \
       --exclude='*' \
