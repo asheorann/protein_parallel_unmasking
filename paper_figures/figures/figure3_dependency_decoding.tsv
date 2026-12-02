@@ -1,0 +1,10 @@
+arm	condition	mean_total_nfe	mean_seconds	n_proteins	n_structures	plddt_mean	plddt_lo95	plddt_hi95	plddt_delta_vs_confidence	plddt_delta_lo95	plddt_delta_hi95	tm_mean	tm_lo95	tm_hi95	tm_delta_vs_confidence	tm_delta_lo95	tm_delta_hi95
+attention (DAPD)	experiment3_fraction25_random_block1_family_attention_dapd	100	0.56904	10	50	33.548	32.3783	34.7928	0.0408136	-0.695201	0.899457	0.285226	0.268906	0.30207	0.000294178	-0.0091016	0.00964055
+confidence (reference)	experiment1_fraction25_random_block1_family_confidence	100	0.43472	10	50	33.5072	32.431	34.5521	0	0	0	0.284932	0.273071	0.295744	0	0	0
+margin	experiment3_fraction25_random_block1_family_margin	100	0.40812	10	50	33.7226	31.7887	35.9021	0.215323	-1.84657	2.38531	0.276615	0.264053	0.287974	-0.00831641	-0.0145714	-0.00188114
+random order	experiment3_fraction25_random_block1_family_random	100	0.4188	10	50	32.1458	31.6323	32.5776	-1.3614	-2.54914	-0.297282	0.285936	0.271704	0.300158	0.00100421	-0.00993073	0.0122848
+confidence, 150 steps	experiment3_fraction25_random_block1_family_confidence_steps150	150	0.61046	10	50	33.1743	32.3951	34.0813	-0.332888	-1.57148	1.18603	0.274969	0.263183	0.288903	-0.00996286	-0.0219393	0.00251137
+dependency, 5 probes	experiment3_fraction25_random_block1_family_probe5	150	0.56652	10	50	34.4525	33.4547	35.505	0.945266	0.331502	1.56398	0.274084	0.258479	0.287815	-0.0108472	-0.0211595	-0.000732945
+confidence, 200 steps	experiment3_fraction25_random_block1_family_confidence_steps200	200	0.81384	10	50	33.7583	32.4504	35.247	0.251062	-1.08135	1.76233	0.281423	0.26762	0.293443	-0.00350892	-0.0108805	0.00366655
+dependency, 10 probes	experiment3_fraction25_random_block1_family_probe10	200	0.63826	10	50	33.7037	32.2517	35.3948	0.196418	-1.60947	1.98975	0.27694	0.26576	0.288029	-0.00799205	-0.0148773	-0.000951009
+dependency, 10 probes, family hidden	experiment3_fraction25_random_block1_family_probe10_family_hidden	210	0.67458	10	50	33.7037	32.2517	35.3948	0.196418	-1.60947	1.98975	0.27694	0.26576	0.288029	-0.00799205	-0.0148773	-0.000951009

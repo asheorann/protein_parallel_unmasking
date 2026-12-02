@@ -1,0 +1,7 @@
+arm	condition	n_proteins	n_structures	tm_mean	tm_lo95	tm_hi95	identity_mean	identity_lo95	identity_hi95	diversity_mean
+ours, random positions, family	experiment1_fraction25_random_block1_family_confidence	10	50	0.284932	0.273071	0.295744	0.127812	0.120811	0.135411	0.860254
+ours, buried core, family	experiment2_fraction25_buried_block1_family_confidence	10	50	0.280933	0.269911	0.29113	0.123135	0.113801	0.132959	0.851079
+ours, random positions, exact residues	experiment2_fraction25_random_block1_exact_confidence	10	50	0.277241	0.26635	0.288498	0.296707	0.289092	0.3044	0.699727
+ours, buried core, exact residues	experiment2_fraction25_buried_block1_exact_confidence	10	50	0.276136	0.266189	0.286343	0.294864	0.290966	0.299241	0.690177
+DPLM-150M, random positions, family	dplm_f25_confidence	10	50	0.276461	0.256069	0.300302	0.131752	0.124794	0.138974	0.862164
+DPLM-150M, random positions, exact residues	dplm_f25_exact	10	50	0.421434	0.305022	0.556104	0.33337	0.296517	0.376621	0.652209
