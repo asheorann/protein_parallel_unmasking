@@ -41,6 +41,7 @@ with a `.tsv` beside it holding exactly the numbers plotted, and
 | dependency-aware decoding at comparable compute, with the family-hidden ablation | 3 |
 | constraint satisfaction, diversity, identity, pLDDT, TM-score | 4 |
 | — (our own negative result, needed to justify figure 3) | S1 |
+| — (the threshold the pre-registered arms never actually tested) | S2 |
 
 ## Captions
 
@@ -94,7 +95,11 @@ exactness do not matter at 25 % is a property of the conditioning protocol and
 not of one denoiser.
 
 **Figure 3. No decoding rule beats confidence at its own compute, on either
-backbone.** All arms use one checkpoint per series and the identical 25 %
+backbone.** The dependency arms here ran at the pipeline default τ = 0.30,
+which is about six times the largest pairwise coupling ever measured and so
+cannot reject any pair: they measure probe coverage, not the threshold.
+Figure S2 runs the calibrated thresholds and reaches the same conclusion. All
+arms use one checkpoint per series and the identical 25 %
 constraint; the tick label carries the forward passes per sequence, counting
 dependency-scoring calls as Pranam required. Two violins per arm: blue, the
 from-scratch model; aqua, the same trunk over frozen ESM-2. Grey marks the
@@ -138,12 +143,32 @@ beaten by it. (B) Attention predicts measured pairwise dependency no better
 than plain separation along the sequence does. This panel uses the pilot's
 three proteins and seed 0, as the protocol specifies.
 
+**Figure S2. A calibrated threshold binds, and still buys nothing.** The
+exploratory generation-side sweep the protocol provides for
+(`RERUN_V3.md:46`, "an explicitly labeled exploratory run ... not
+automatic"), run at the four quantiles of the measured pairwise coupling that
+the pilot had only ever swept in replay: τ = 0.00377 (p50), 0.00548 (p75),
+0.00755 (p90), 0.00949 (p95). Ten proteins, five seeds, 25 % conditioning,
+10 probes, `fixed10` refresh, 200 forward passes per sequence — identical to
+the pre-registered arms in every respect except τ. (A) The rule's own
+mechanics: certified joins rise and fallback fills drop monotonically as τ
+relaxes, approaching the coverage-only limit. This is the first evidence that
+the threshold binds at all; at τ = 0.30 the arm produced sequences
+byte-identical to the coverage-only control, 50 of 50. (B) pLDDT against the
+confidence reference, which uses half the compute; every interval overlaps
+it. (C) The measured dependency paired against its own controls. Eleven of
+twelve intervals span zero, and the one that does not is negative: at p95 the
+shuffled-dependency control beats the measured signal by 0.0144 TM
+[0.0055, 0.0219]. Fixing the degeneracy strengthens the negative rather than
+overturning it. Grey is the coverage-only control here, not a model series.
+
 ## Numbers behind the figures
 
 | File | Contents |
 |---|---|
 | `figure1_partial_conditioning.tsv` | per-fraction TM, pLDDT, permuted control, n |
 | `figure2_position_and_exactness.tsv` | per-arm TM, identity, diversity |
+| `figureS2_tau_sweep.tsv` | per-τ selector mechanics, pLDDT, TM and paired deltas |
 | `figure3_dependency_decoding.tsv` | per-arm compute, pLDDT, TM and paired differences vs **each backbone's own** confidence reference |
 | `figure4_evaluation_panel.tsv` | every metric in the panel |
 | `figureS1_dependency_pilot.tsv` | the full τ sweep |
@@ -214,7 +239,12 @@ Every per-condition table carries a `model` column: `ours`, `ours_esm150m`,
 
 - Figure 3's arms have no accepted τ behind them: the pilot rejected all of
   them (Figure S1), so these are the pre-registered arms reported as a
-  negative, not a tuned method.
+  negative, not a tuned method. They also ran at the inert τ = 0.30 — see
+  Figure S2, which repeats the comparison at calibrated thresholds.
+- Figure S2's arms are explicitly exploratory, and only the from-scratch
+  model was run: the frozen-ESM-2 series has no τ sweep. Per `RERUN_V3.md:46`
+  generation "is never tuned on final structural outcomes", so no τ is
+  selected on the strength of its pLDDT or TM; the sweep is reported whole.
 - The 70 % cell exists for the conditioning curve only; it was not run for the
   position, exactness or decoding comparisons, and **was not run at all for the
   frozen-ESM-2 series**, whose figure-1 curve therefore draws a straight

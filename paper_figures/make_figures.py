@@ -577,6 +577,169 @@ def figureS1(repo, out):
 
 # ------------------------------------------------------------------ io
 
+# ------------------------------------------------------------- figure S2
+
+# The exploratory generation-side tau sweep (RERUN_V3.md:46 sanctions this as
+# "an explicitly labeled exploratory run ... not automatic"). The quantiles
+# are the ones the pilot swept in replay only; these four directories are the
+# first time any of them produced an actual sequence.
+TAU_SWEEP = [("p50", "0.00377124749564", 0.003771),
+             ("p75", "0.00547907900934", 0.005479),
+             ("p90", "0.00754950163721", 0.007550),
+             ("p95", "0.00948999955896", 0.009490)]
+TAU_ARMS = [("measured dependency", "true", L.BLUE, "o"),
+            ("shuffled dependency", "shuffled", L.ORANGE, "^"),
+            ("coverage only (rule off)", "coverage", L.GREY, "s")]
+
+
+def _selector_stats(tree, cid):
+    """Mean certified joins and fallback fills per decoding step."""
+    doc = L.maybe(tree.generated_new(cid))
+    if doc is None:
+        return None
+    cert, fall = [], []
+    for c in L.cell_list(doc):
+        for st in c.get("log", []):
+            if "certified" in st:
+                cert.append(st["certified"])
+            if "fallback" in st:
+                fall.append(st["fallback"])
+    return (float(np.mean(cert)) if cert else float("nan"),
+            float(np.mean(fall)) if fall else float("nan"))
+
+
+def figureS2(repo, out, rerun):
+    plt = L.style()
+    base = L.Tree(repo, rerun=rerun)
+    ref = L.structures(base, MDM % 25, False)   # confidence at 25 %
+    ref_p, ref_t = L.summarise(ref, "plddt"), L.summarise(ref, "tm")
+    # The tau = 0.30 arm needs no separate point here: it was shown to be
+    # byte-identical to the coverage-only control (50 of 50 sequences), which
+    # is the grey "rule off" level in panel A.
+
+    data = {}
+    for q, slug, tv in TAU_SWEEP:
+        t = L.Tree(repo, rerun="rerun_v3_tau_" + q)
+        for _, arm, _, _ in TAU_ARMS:
+            cid = "mdm_f25_%s_tau%s_p10_fixed10" % (arm, slug)
+            rows = L.structures(t, cid, True)
+            if not rows:
+                continue
+            data[(q, arm)] = dict(cid=cid, rows=rows,
+                                  plddt=L.summarise(rows, "plddt"),
+                                  tm=L.summarise(rows, "tm"),
+                                  sel=_selector_stats(t, cid))
+    if not data:
+        return
+
+    xs = np.arange(len(TAU_SWEEP))
+    # Only the quantile goes on the axis; four 6-decimal thresholds collide at
+    # any readable font size, and the figure ships them in its table.
+    ticks = [q for q, _, _ in TAU_SWEEP]
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 3.1))
+
+    # (A) does the threshold bind at all
+    ax = axes[0]
+    cert = [data[(q, "true")]["sel"][0] for q, _, _ in TAU_SWEEP]
+    fall = [data[(q, "true")]["sel"][1] for q, _, _ in TAU_SWEEP]
+    cov = data[(TAU_SWEEP[-1][0], "coverage")]["sel"]
+    ax.axhline(cov[0], color=L.GREY, lw=0.9, ls=(0, (4, 2)), zorder=1)
+    ax.plot(xs, cert, color=L.BLUE, marker="o", markeredgecolor="white",
+            markeredgewidth=0.6, zorder=3, clip_on=False)
+    ax.plot(xs, fall, color=L.INK2, marker="s", ls=(0, (1, 1.4)),
+            markeredgecolor="white", markeredgewidth=0.6, zorder=3,
+            clip_on=False)
+    ax.text(2.95, cert[-1] - 0.24, "certified joins", color=L.BLUE,
+            fontsize=7, fontweight="bold", ha="right", va="top")
+    ax.text(2.95, fall[-1] + 0.09, "fallback fills", color=L.INK2, fontsize=7,
+            fontweight="bold", ha="right", va="bottom")
+    ax.text(0.0, cov[0] + 0.03, "rule switched off", color=L.GREY,
+            fontsize=6.8, ha="left")
+    ax.set_ylabel("per decoding step")
+    ax.set_ylim(0, 1.05)
+    ax.set_title("A   the threshold now binds", loc="left", pad=8)
+
+    # (B) and it still buys nothing
+    ax = axes[1]
+    ax.axhspan(ref_p["lo"], ref_p["hi"], color=L.BLUE, alpha=0.10, lw=0,
+               zorder=0)
+    ax.axhline(ref_p["mean"], color=L.BLUE, lw=0.9, ls=(0, (4, 2)), zorder=1,
+               alpha=0.85)
+    for off, (label, arm, colour, marker) in zip((-0.1, 0.0, 0.1), TAU_ARMS):
+        series = [data[(q, arm)]["plddt"] for q, _, _ in TAU_SWEEP]
+        errbars(ax, xs + off, series, colour, marker, label, ls="none")
+    ax.set_ylabel("mean pLDDT")
+    ax.set_title("B   no gain over confidence", loc="left", pad=8)
+
+    # (C) the measured signal against its own controls
+    ax = axes[2]
+    ax.axhline(0, color=L.INK2, lw=0.8, zorder=1)
+    rows_c = []
+    for off, (lab, arm, colour, marker) in zip(
+            (-0.07, 0.07),
+            [("vs shuffled dependency", "shuffled", L.ORANGE, "^"),
+             ("vs coverage only", "coverage", L.GREY, "s")]):
+        ds = [L.paired(data[(q, "true")]["rows"], data[(q, arm)]["rows"], "tm")
+              for q, _, _ in TAU_SWEEP]
+        ax.errorbar(xs + off, [d["delta"] for d in ds],
+                    yerr=[[d["delta"] - d["lo"] for d in ds],
+                          [d["hi"] - d["delta"] for d in ds]],
+                    color=colour, marker=marker, ls="none", capsize=2.0,
+                    elinewidth=1.0, markeredgecolor="white",
+                    markeredgewidth=0.6, label=lab, zorder=3, clip_on=False)
+        rows_c.append((lab, ds))
+        ax.text(0.02, 0.99 if arm == "shuffled" else 0.90,
+                lab.replace("vs ", "measured minus "),
+                transform=ax.transAxes, color=colour, fontsize=6.6,
+                fontweight="bold", ha="left", va="top")
+    ax.set_ylabel("paired $\\Delta$ TM-score")
+    ax.set_title("C   not better than randomised", loc="left", pad=8)
+    lo_all = min(d["lo"] for _, ds in rows_c for d in ds)
+    hi_all = max(d["hi"] for _, ds in rows_c for d in ds)
+    pad = 0.12 * (hi_all - lo_all)
+    ax.set_ylim(lo_all - pad, hi_all + 3.1 * pad)   # headroom for the labels
+
+    for ax in axes:
+        ax.set_xticks(xs)
+        ax.set_xticklabels(ticks)
+        ax.set_xlim(-0.35, len(xs) - 0.65)
+        ax.grid(axis="x", visible=False)
+    fig.supxlabel("dependency threshold $\\tau$, as a quantile of the "
+                  "measured pairwise coupling", fontsize=7.5, y=0.115)
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color=c, marker=mk, ls="none",
+                      markeredgecolor="white", markeredgewidth=0.6, label=lab)
+               for lab, _, c, mk in TAU_ARMS]
+    handles += [Line2D([], [], color=L.BLUE, lw=0.9, ls=(0, (4, 2)),
+                       label="confidence reference, half the compute")]
+    fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.01),
+               ncol=4, fontsize=6.8, columnspacing=1.4)
+    fig.tight_layout(w_pad=2.0, rect=(0, 0.11, 1, 1))
+    save(fig, out, "figureS2_tau_sweep")
+
+    table = []
+    for q, slug, tv in TAU_SWEEP:
+        for label, arm, _, _ in TAU_ARMS:
+            d = data[(q, arm)]
+            dp = L.paired(d["rows"], ref, "plddt")
+            dt = L.paired(d["rows"], ref, "tm")
+            table.append([q, tv, label, d["cid"], d["sel"][0], d["sel"][1],
+                          d["plddt"]["n_refs"], d["plddt"]["n_structures"],
+                          d["plddt"]["mean"], d["plddt"]["lo"],
+                          d["plddt"]["hi"], dp["delta"], dp["lo"], dp["hi"],
+                          d["tm"]["mean"], d["tm"]["lo"], d["tm"]["hi"],
+                          dt["delta"], dt["lo"], dt["hi"]])
+    L.write_table(
+        os.path.join(out, "figureS2_tau_sweep.tsv"),
+        ["quantile", "tau", "arm", "condition", "certified_per_step",
+         "fallback_per_step", "n_proteins", "n_structures", "plddt_mean",
+         "plddt_lo95", "plddt_hi95", "plddt_delta_vs_confidence",
+         "plddt_delta_lo95", "plddt_delta_hi95", "tm_mean", "tm_lo95",
+         "tm_hi95", "tm_delta_vs_confidence", "tm_delta_lo95",
+         "tm_delta_hi95"], table)
+    return data
+
+
 def save(fig, out, stem):
     for ext in ("pdf", "png"):
         fig.savefig(os.path.join(out, f"{stem}.{ext}"))
@@ -614,6 +777,7 @@ def main():
     figure3(tree, out, esm_tree)
     figure4(tree, out, mdm, dplm, esm)
     figureS1(a.repo, out)
+    figureS2(a.repo, out, a.rerun)
     seeds = sorted({r["seed"] for c in mdm for r in c["rows"]})
     meta = dict(repo=a.repo, rerun=a.rerun, seeds=seeds,
                 n_proteins=len(refs),
