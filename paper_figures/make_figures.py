@@ -35,25 +35,46 @@ CURVE_MDM = [(0, MDM % 0, False), (10, MDM % 10, False), (25, MDM % 25, False),
 CURVE_DPLM = [(0, "dplm_f0_confidence", True), (25, "dplm_f25_confidence", True),
               (70, "dplm_f70_confidence", True),
               (100, "dplm_f100_confidence", True)]
+# The frozen-ESM-2 backbone reuses the ORIGINAL condition ids, because it is
+# the same protocol on the same frozen masks with a different identity
+# channel. It is told apart by its results tree, not by its condition name,
+# and the 70 % cell was not run for it (that cell exists for the conditioning
+# curve only, and adding it would not change a comparison).
+CURVE_ESM = [(0, MDM % 0, False), (10, MDM % 10, False), (25, MDM % 25, False),
+             (50, MDM % 50, False), (70, "esm_f70_confidence", True),
+             (100, MDM % 100, False)]
 
-POSITIONS = [
-    # colour carries the MODEL, marker carries the CONSTRAINT: grey is kept
-    # for controls elsewhere in the set, so it is not reused as a third model.
-    ("ours, random positions, family", MDM % 25, False, L.BLUE, "o"),
-    ("ours, buried core, family",
-     "experiment2_fraction25_buried_block1_family_confidence", False,
-     L.BLUE, "o"),
-    ("ours, random positions, exact residues",
-     "experiment2_fraction25_random_block1_exact_confidence", False,
-     L.BLUE, "D"),
-    ("ours, buried core, exact residues",
-     "experiment2_fraction25_buried_block1_exact_confidence", False,
-     L.BLUE, "D"),
-    ("DPLM-150M, random positions, family", "dplm_f25_confidence", True,
-     L.ORANGE, "o"),
-    ("DPLM-150M, random positions, exact residues", "dplm_f25_exact", True,
-     L.ORANGE, "D"),
+# Figure 2 is grouped by WHAT WAS SUPPLIED on the x-axis, with the models
+# dodged inside each group. Ten separate rows made the reader match a colour
+# in a legend to a long label; four groups of up to three put the comparison
+# that matters -- same constraint, different model -- side by side.
+# Each entry: (x-group label, {model: (condition, v3_layout, tree)}).
+E2 = "experiment2_fraction25_%s_block1_%s_confidence"
+POSITION_GROUPS = [
+    ("random\nfamily", {
+        "ours": (MDM % 25, False, "base"),
+        "ours_esm150m": (MDM % 25, False, "esm"),
+        "dplm": ("dplm_f25_confidence", True, "base")}),
+    ("buried core\nfamily", {
+        "ours": (E2 % ("buried", "family"), False, "base"),
+        "ours_esm150m": (E2 % ("buried", "family"), False, "esm")}),
+    ("random\nexact residues", {
+        "ours": (E2 % ("random", "exact"), False, "base"),
+        "ours_esm150m": (E2 % ("random", "exact"), False, "esm"),
+        "dplm": ("dplm_f25_exact", True, "base")}),
+    ("buried core\nexact residues", {
+        "ours": (E2 % ("buried", "exact"), False, "base"),
+        "ours_esm150m": (E2 % ("buried", "exact"), False, "esm")}),
 ]
+MODEL_STYLE = [("ours", "ours, from scratch", L.BLUE),
+               ("ours_esm150m", "ours + frozen ESM-2", L.AQUA),
+               ("dplm", "DPLM-150M", L.ORANGE)]
+
+# Figure 1's three curves are nudged apart on x. Without this they overplot:
+# the from-scratch and frozen-ESM-2 TM-scores differ by 0.003 at 0 % and 0.006
+# at 25 %, far less than a marker width, so the aqua series disappeared
+# underneath the blue one and read as missing data.
+DODGE = {"ours": -1.1, "ours_esm150m": 0.0, "dplm": 1.1}
 
 E3 = "experiment3_fraction25_random_block1_family_%s"
 DECODING = [
@@ -114,10 +135,11 @@ def errbars(ax, xs, series, color, marker, label, ls="-", z=3):
 
 # ------------------------------------------------------------- figure 1
 
-def figure1(tree, out, refs):
+def figure1(tree, out, refs, esm_tree=None):
     plt = L.style()
     mdm = load_curve(tree, CURVE_MDM, refs)
     dplm = load_curve(tree, CURVE_DPLM, refs)
+    esm = load_curve(esm_tree, CURVE_ESM, refs) if esm_tree else []
     native = L.structures(tree, "dplm_f0_native", True)
     shuffle = L.structures(tree, "dplm_f100_pattern_shuffle", True)
 
@@ -136,27 +158,28 @@ def figure1(tree, out, refs):
                             label="unrelated-reference control")
 
     # faint per-protein traces: the spread Pranam asked to see
-    xs = [c["fraction"] for c in mdm]
+    xs = [c["fraction"] + DODGE["ours"] for c in mdm]
     for rid in sorted({r for c in mdm for r in c["tm"]["per_reference"]}):
         ys = [c["tm"]["per_reference"].get(rid) for c in mdm]
         if all(y is not None for y in ys):
             ax.plot(xs, ys, color=L.BLUE, alpha=0.16, lw=0.8, zorder=2)
 
     errbars(ax, xs, [c["tm"] for c in mdm], L.BLUE, "o",
-            "ours (trained for this interface)")
-    errbars(ax, [c["fraction"] for c in dplm], [c["tm"] for c in dplm],
+            "ours, from scratch (38 M)")
+    if esm:
+        errbars(ax, [c["fraction"] + DODGE["ours_esm150m"] for c in esm], [c["tm"] for c in esm],
+                L.AQUA, "^", "ours + frozen ESM-2-150M", ls=(0, (1, 1.4)))
+    errbars(ax, [c["fraction"] + DODGE["dplm"] for c in dplm], [c["tm"] for c in dplm],
             L.ORANGE, "s", "DPLM-150M (zero-shot)", ls=(0, (5, 2)))
     if shuffle:
+        # Named in the legend, not annotated on the axes: in-figure
+        # explanations are out, and this point sits in a crowded corner.
         s = L.summarise(shuffle, "tm")
-        ax.plot([100], [s["mean"]], marker="X", color=L.ORANGE, ms=7,
-                markeredgecolor="white", markeredgewidth=0.6, zorder=4)
-        ax.annotate("DPLM, pattern shuffled\n(composition kept)",
-                    xy=(100, s["mean"]), xytext=(52, s["mean"] - 0.055),
-                    fontsize=6.8, color=L.ORANGE, ha="left",
-                    arrowprops=dict(arrowstyle="-", color=L.ORANGE, lw=0.6))
+        ax.plot([100 + DODGE["dplm"]], [s["mean"]], marker="X", color=L.ORANGE,
+                ms=5, markeredgecolor="white", markeredgewidth=0.5, zorder=4,
+                ls="none", label="DPLM, pattern shuffled")
     ax.set_xlabel("chemical-family positions supplied (%)")
     ax.set_ylabel("TM-score to the reference fold")
-    ax.set_title("structural similarity to the reference", loc="left", pad=7)
     L.panel_tag(ax, "A")
     ax.set_xticks([0, 10, 25, 50, 70, 100])
     ax.set_xlim(-4, 104)
@@ -164,40 +187,60 @@ def figure1(tree, out, refs):
     h, lab = ax.get_legend_handles_labels()
     trace = Line2D([], [], color=L.BLUE, lw=0.8, alpha=0.4,
                    label="ours, individual proteins")
-    ax.legend(handles=h + [trace, control_handle],
-              loc="upper left", bbox_to_anchor=(-0.01, 1.0))
+    fig._fig1_extra = [trace, control_handle]
 
     # --- panel B: predicted confidence
     ax = axes[1]
-    errbars(ax, xs, [c["plddt"] for c in mdm], L.BLUE, "o", "ours")
-    errbars(ax, [c["fraction"] for c in dplm], [c["plddt"] for c in dplm],
-            L.ORANGE, "s", "DPLM-150M, our sampler", ls=(0, (5, 2)))
+    errbars(ax, xs, [c["plddt"] for c in mdm], L.BLUE, "o", None)
+    if esm:
+        errbars(ax, [c["fraction"] + DODGE["ours_esm150m"] for c in esm], [c["plddt"] for c in esm],
+                L.AQUA, "^", None, ls=(0, (1, 1.4)))
+    errbars(ax, [c["fraction"] + DODGE["dplm"] for c in dplm], [c["plddt"] for c in dplm],
+            L.ORANGE, "s", None, ls=(0, (5, 2)))
     if native:
+        # This point moves from the aqua slot to GREY so the aqua slot can
+        # carry the third MODEL. Grey is the set's reserved colour for a
+        # reference level, which is exactly what this is: DPLM's own sampler
+        # at matched *requested* iterations reports no NFE, so it is a
+        # decoding-policy reference and not a compute-matched arm. Drawn
+        # orange it would read as a second point of the DPLM series at 0 %.
         s = L.summarise(native, "plddt")
-        ax.errorbar([0], [s["mean"]],
+        ax.errorbar([0 + DODGE["dplm"]], [s["mean"]],
                     yerr=[[s["mean"] - s["lo"]], [s["hi"] - s["mean"]]],
-                    color=L.AQUA, marker="^", capsize=2.0, elinewidth=1.0,
-                    markeredgecolor="white", markeredgewidth=0.6,
-                    label="DPLM-150M, its own sampler", zorder=5)
+                    color=L.GREY, marker="^", capsize=2.0, elinewidth=1.0,
+                    markeredgecolor="white", markeredgewidth=0.6, ls="none",
+                    label="DPLM-150M, its own sampler\n(decoding reference)",
+                    zorder=5)
     ax.set_xlabel("chemical-family positions supplied (%)")
     ax.set_ylabel("mean pLDDT")
-    ax.set_title("predicted confidence", loc="left", pad=7)
     L.panel_tag(ax, "B")
     ax.set_xticks([0, 10, 25, 50, 70, 100])
     ax.set_xlim(-4, 104)
-    ax.legend(loc="center right", bbox_to_anchor=(1.0, 0.62))
+    # One legend for the whole figure, outside the axes: with three curves
+    # plus two reference levels an in-axes box covers the data.
+    hA, lA = axes[0].get_legend_handles_labels()
+    hB, lB = axes[1].get_legend_handles_labels()
+    seen, hh, ll = set(), [], []
+    for hx, lx in list(zip(hA, lA)) + list(zip(hB, lB)) + [
+            (x, x.get_label()) for x in fig._fig1_extra]:
+        if lx in seen:
+            continue
+        seen.add(lx); hh.append(hx); ll.append(lx)
+    fig.legend(hh, ll, loc="lower center", bbox_to_anchor=(0.54, -0.02),
+               ncol=4, columnspacing=1.3)
 
-    fig.tight_layout(w_pad=2.6)
+    fig.tight_layout(w_pad=2.6, rect=(0, 0.125, 1, 1))
     save(fig, out, "figure1_partial_conditioning")
 
     rows = []
-    for tag, series in (("ours", mdm), ("dplm", dplm)):
+    for tag, series in (("ours", mdm), ("ours_esm150m", esm), ("dplm", dplm)):
         for c in series:
             rows.append([tag, c["fraction"], c["condition"],
                          c["tm"]["n_refs"], c["tm"]["n_structures"],
                          c["tm"]["mean"], c["tm"]["lo"], c["tm"]["hi"],
                          c["plddt"]["mean"], c["plddt"]["lo"],
                          c["plddt"]["hi"], c["permuted"]["mean"]])
+    rows.sort(key=lambda r: (r[0], r[1]))
     for tag, rws in (("dplm_native", native), ("dplm_pattern_shuffle", shuffle)):
         if rws:
             t, p = L.summarise(rws, "tm"), L.summarise(rws, "plddt")
@@ -211,207 +254,226 @@ def figure1(tree, out, refs):
                    "n_structures", "tm_mean", "tm_lo95", "tm_hi95",
                    "plddt_mean", "plddt_lo95", "plddt_hi95",
                    "permuted_tm_mean"], rows)
-    return mdm, dplm
+    return mdm, dplm, esm
 
 
 # ------------------------------------------------------------- figure 2
 
-def figure2(tree, out, refs):
+def figure2(tree, out, refs, esm_tree=None):
     plt = L.style()
+    trees = {"base": tree, "esm": esm_tree}
     data = []
-    for label, name, new, color, marker in POSITIONS:
-        rows = L.structures(tree, name, new)
-        if not rows:
-            continue
-        data.append(dict(label=label, name=name, color=color, marker=marker,
-                         tm=L.summarise(rows, "tm"),
-                         ident=L.summarise(L.identity_rows(tree, name, new,
-                                                           refs), "value"),
-                         div=L.summarise(L.diversity_rows(tree, name, new),
-                                         "value"),
-                         rows=rows))
+    for gi, (glabel, members) in enumerate(POSITION_GROUPS):
+        for mkey, mlabel, color in MODEL_STYLE:
+            if mkey not in members:
+                continue
+            name, new, which = members[mkey]
+            t = trees[which]
+            if t is None:
+                continue
+            rows = L.structures(t, name, new)
+            if not rows:
+                continue
+            data.append(dict(group=gi, glabel=glabel, model=mkey,
+                             label=mlabel, color=color, name=name,
+                             rows=rows,
+                             ident_rows=L.identity_rows(t, name, new, refs),
+                             div_rows=L.diversity_rows(t, name, new)))
 
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.95))
-    ys = np.arange(len(data))[::-1]
+    # Dodge the models inside each x-group. Three slots are reserved even in a
+    # group that has only two members, so the same model sits at the same
+    # offset in every group and the eye can follow one colour across the axis.
+    slot = {m[0]: i for i, m in enumerate(MODEL_STYLE)}
+    off = {k: (i - 1) * 0.26 for k, i in slot.items()}
 
-    ax = axes[0]
-    for y, d in zip(ys, data):
-        s = d["tm"]
-        ax.errorbar([s["mean"]], [y],
-                    xerr=[[s["mean"] - s["lo"]], [s["hi"] - s["mean"]]],
-                    color=d["color"], marker=d["marker"], capsize=2.0,
-                    elinewidth=1.0, markeredgecolor="white",
-                    markeredgewidth=0.6, ls="none")
-    ax.set_yticks(ys)
-    ax.set_yticklabels([d["label"] for d in data], fontsize=7.2)
-    ax.set_xlabel("TM-score to the reference fold")
-    L.panel_tag(ax, "A", dx=-0.60, dy=1.10)
-    ax.grid(axis="y", visible=False)
+    fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.5), sharex=True)
+    seen = set()
+    for ax, key, ylab, letter in (
+            (axes[0], "tm", "TM-score to the reference fold", "A"),
+            (axes[1], "identity", "identity to the reference sequence", "B")):
+        for d in data:
+            rows = d["rows"] if key == "tm" else d["ident_rows"]
+            k = key if key == "tm" else "value"
+            lab = None
+            if (key, d["model"]) not in seen:
+                seen.add((key, d["model"]))
+                lab = d["label"]
+            s = L.violin(ax, d["group"] + off[d["model"]], rows, k, d["color"],
+                         label=lab)
+            d["tm" if key == "tm" else "ident"] = s
+        ax.set_ylabel(ylab)
+        ax.set_xticks(range(len(POSITION_GROUPS)))
+        ax.set_xticklabels([g[0] for g in POSITION_GROUPS])
+        ax.set_xlim(-0.6, len(POSITION_GROUPS) - 0.4)
+        ax.grid(axis="x", visible=False)
+        L.panel_tag(ax, letter, dx=-0.16, dy=1.10)
+    for d in data:
+        d["div"] = L.summarise(d["div_rows"], "value")
 
-    ax = axes[1]
-    for y, d in zip(ys, data):
-        s = d["ident"]
-        ax.errorbar([s["mean"]], [y],
-                    xerr=[[s["mean"] - s["lo"]], [s["hi"] - s["mean"]]],
-                    color=d["color"], marker=d["marker"], capsize=2.0,
-                    elinewidth=1.0, markeredgecolor="white",
-                    markeredgewidth=0.6, ls="none")
-    ax.set_yticks(ys)
-    ax.set_yticklabels([])
-    ax.set_xlabel("identity to the reference sequence")
-    L.panel_tag(ax, "B", dx=-0.06, dy=1.10)
-    ax.grid(axis="y", visible=False)
-    from matplotlib.lines import Line2D
-    axes[0].legend(handles=[
-        Line2D([], [], color=L.BLUE, marker="o", ls="none", label="ours"),
-        Line2D([], [], color=L.ORANGE, marker="o", ls="none",
-               label="DPLM-150M"),
-        Line2D([], [], color=L.INK2, marker="o", ls="none",
-               label="family constraint"),
-        Line2D([], [], color=L.INK2, marker="D", ls="none",
-               label="exact residues")],
-        loc="upper right", fontsize=6.8, ncol=1)
-
-    fig.tight_layout(w_pad=1.0)
+    # Legend outside the axes entirely, under the panels.
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", bbox_to_anchor=(0.55, -0.02),
+               ncol=3, columnspacing=1.6)
+    fig.tight_layout(w_pad=1.6, rect=(0, 0.085, 1, 1))
     save(fig, out, "figure2_position_and_exactness")
 
     L.write_table(
         os.path.join(out, "figure2_position_and_exactness.tsv"),
-        ["arm", "condition", "n_proteins", "n_structures", "tm_mean",
-         "tm_lo95", "tm_hi95", "identity_mean", "identity_lo95",
+        ["supplied", "model", "condition", "n_proteins", "n_structures",
+         "tm_mean", "tm_lo95", "tm_hi95", "identity_mean", "identity_lo95",
          "identity_hi95", "diversity_mean"],
-        [[d["label"].replace("\n", " "), d["name"], d["tm"]["n_refs"],
-          d["tm"]["n_structures"], d["tm"]["mean"], d["tm"]["lo"],
-          d["tm"]["hi"], d["ident"]["mean"], d["ident"]["lo"],
+        [[d["glabel"].replace("\n", " "), d["model"], d["name"],
+          d["tm"]["n_refs"], d["tm"]["n_structures"], d["tm"]["mean"],
+          d["tm"]["lo"], d["tm"]["hi"], d["ident"]["mean"], d["ident"]["lo"],
           d["ident"]["hi"], d["div"]["mean"]] for d in data])
     return data
 
 
 # ------------------------------------------------------------- figure 3
 
-def figure3(tree, out):
+def _arm(tree, label, name, new, marker):
+    """One decoding arm from one results tree, or None if it was not run."""
+    rows = L.structures(tree, name, new)
+    bud = L.budgets(tree, name, new)
+    nfe = [b["nfe"] for b in bud if b["nfe"] is not None]
+    sec = [b["seconds"] for b in bud if b["seconds"] is not None]
+    if not rows or not nfe:
+        return None
+    return dict(label=label, name=name, marker=marker,
+                nfe=float(np.mean(nfe)),
+                seconds=float(np.mean(sec)) if sec else None,
+                plddt=L.summarise(rows, "plddt"),
+                tm=L.summarise(rows, "tm"), rows=rows)
+
+
+def figure3(tree, out, esm_tree=None):
     plt = L.style()
     data = []
     for label, name, new, marker in DECODING:
-        rows = L.structures(tree, name, new)
-        bud = L.budgets(tree, name, new)
-        nfe = [b["nfe"] for b in bud if b["nfe"] is not None]
-        sec = [b["seconds"] for b in bud if b["seconds"] is not None]
-        if not rows or not nfe:
+        d = _arm(tree, label, name, new, marker)
+        if d is None:
             continue
-        data.append(dict(label=label, name=name, marker=marker,
-                         nfe=float(np.mean(nfe)),
-                         seconds=float(np.mean(sec)) if sec else None,
-                         plddt=L.summarise(rows, "plddt"),
-                         tm=L.summarise(rows, "tm"), rows=rows))
+        # The frozen-ESM-2 panel runs the SAME condition ids, so each arm can
+        # carry both backbones. NFE is read per backbone rather than shared:
+        # the arms cost the same forward passes but not the same seconds, and
+        # the seconds are what Pranam asked to see reported.
+        d["esm"] = _arm(esm_tree, label, name, new, marker) if esm_tree else None
+        data.append(d)
     base = next((d for d in data if d["label"] == "confidence (reference)"),
                 None)
     dplm = L.structures(tree, "dplm_f25_confidence", True)
 
-    # Arms are ordered by compute and drawn categorically: five of the nine
-    # cost exactly 100 forward passes, so putting compute on a numeric x-axis
-    # stacks five arms on one tick. Compute is carried in the tick label
-    # instead, which is also where Pranam's "report runtime" lands.
+    # Ordered by compute, drawn categorically: five of the nine arms cost
+    # exactly 100 forward passes, so a numeric compute axis would stack five
+    # of them on one tick. Compute rides in the tick label instead.
     data.sort(key=lambda d: (d["nfe"], d["label"]))
-    fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.6), sharey=True)
-    ys = np.arange(len(data))[::-1]
-    for ax, key, xlab, title, letter in (
-            (axes[0], "plddt", "mean pLDDT", "predicted confidence", "A"),
-            (axes[1], "tm", "TM-score to the reference fold",
-             "structural similarity", "B")):
+    fig, axes = plt.subplots(2, 1, figsize=(6.6, 4.8), sharex=True)
+    xs = np.arange(len(data))
+    for ax, key, ylab, letter in (
+            (axes[0], "plddt", "mean pLDDT", "A"),
+            (axes[1], "tm", "TM-score to the reference fold", "B")):
         if base is not None:
-            ax.axvspan(base[key]["lo"], base[key]["hi"], color=L.BLUE,
+            ax.axhspan(base[key]["lo"], base[key]["hi"], color=L.BLUE,
                        alpha=0.10, lw=0, zorder=0)
-            ax.axvline(base[key]["mean"], color=L.BLUE, lw=0.9,
+            ax.axhline(base[key]["mean"], color=L.BLUE, lw=0.8,
                        ls=(0, (4, 2)), zorder=1, alpha=0.85)
         if dplm:
-            sd = L.summarise(dplm, key)
-            ax.axvline(sd["mean"], color=L.ORANGE, lw=1.1, ls=(0, (1, 1.6)),
-                       zorder=1)
-        for y, d in zip(ys, data):
-            sv = d[key]
-            matched = d["label"] in MATCHED
-            ax.errorbar([sv["mean"]], [y],
-                        xerr=[[sv["mean"] - sv["lo"]], [sv["hi"] - sv["mean"]]],
-                        color=(L.GREY if matched else L.BLUE),
-                        marker=d["marker"], capsize=2.0, elinewidth=1.0,
-                        markeredgecolor="white", markeredgewidth=0.6,
-                        ls="none", zorder=3)
-        ax.set_xlabel(xlab)
-        ax.set_title(title, loc="left", pad=7)
-        L.panel_tag(ax, letter, dx=-0.09)
-        ax.grid(axis="y", visible=False)
-        ax.set_ylim(-0.7, len(data) - 0.3)
-    axes[0].set_yticks(ys)
-    # The family-hidden arm returns BIT-IDENTICAL sequences and trajectories
-    # to the arm it ablates (50 of 50, confirmed by the repository's own CPU
-    # audit), so its row is marked rather than read as a second measurement.
-    hidden = "family hidden"
-    axes[0].set_yticklabels(
-        ["%s  (%d)%s" % (d["label"].replace("\n", " "), round(d["nfe"]),
-                         "*" if hidden in d["label"] else "")
-         for d in data], fontsize=7.0)
-    axes[0].tick_params(axis="y", length=0)
-    fig.text(0.005, 0.975, "arm  (forward passes per sequence)",
-             fontsize=6.8, color=L.INK2, ha="left", va="top")
-    if any(hidden in d["label"] for d in data):
-        fig.text(0.005, 0.008,
-                 "*bit-identical output to the 10-probe arm it ablates, in "
-                 "50 of 50 sequences and decoding trajectories:\nhiding the "
-                 "family channel changes nothing, at ten extra passes.",
-                 fontsize=6.4, color=L.INK2, ha="left", va="bottom",
-                 linespacing=1.4)
-    from matplotlib.lines import Line2D
-    fig.legend(handles=[
-        Line2D([], [], color=L.BLUE, lw=0.9, ls=(0, (4, 2)),
-               label="confidence reference, 100 passes"),
-        Line2D([], [], color=L.ORANGE, lw=1.1, ls=(0, (1, 1.6)),
-               label="DPLM-150M, 100 passes")],
-        loc="lower right", bbox_to_anchor=(0.995, 0.055), ncol=2,
-        fontsize=6.8)
+            ax.axhline(L.summarise(dplm, key)["mean"], color=L.ORANGE, lw=0.9,
+                       ls=(0, (1, 1.6)), zorder=1)
+        for x, d in zip(xs, data):
+            two = d["esm"] is not None
+            for d2, color, o in ((d, L.GREY if d["label"] in MATCHED else L.BLUE,
+                                  -0.19 if two else 0.0),
+                                 (d["esm"], L.AQUA, 0.19)):
+                if d2 is None:
+                    continue
+                L.violin(ax, x + o, d2["rows"], key, color, width=0.32)
+        ax.set_ylabel(ylab)
+        ax.grid(axis="x", visible=False)
+        ax.set_xlim(-0.6, len(data) - 0.4)
+        L.panel_tag(ax, letter, dx=-0.075, dy=1.09)
+    axes[1].set_xticks(xs)
+    # Rotated, not stacked: nine labels of this length overlap when level,
+    # and shortening them further would stop naming the rule.
+    axes[1].set_xticklabels(["%s  (%d)" % (d["label"].replace("\n", " "),
+                                           round(d["nfe"])) for d in data],
+                            fontsize=5.2, rotation=28, ha="right",
+                            rotation_mode="anchor")
+    axes[1].set_xlabel("decoding rule  (forward passes per sequence)")
 
-    fig.tight_layout(w_pad=1.2, rect=(0, 0.135, 1, 0.955))
+    from matplotlib.lines import Line2D
+    handles = [Line2D([], [], color=L.BLUE, lw=0.8, ls=(0, (4, 2)),
+                      label="confidence reference, 100 passes"),
+               Line2D([], [], color=L.ORANGE, lw=0.9, ls=(0, (1, 1.6)),
+                      label="DPLM-150M, 100 passes"),
+               Line2D([], [], color=L.GREY, lw=2.2,
+                      label="matched-compute control")]
+    if any(d["esm"] for d in data):
+        handles = [Line2D([], [], color=L.BLUE, lw=2.2,
+                          label="ours, from scratch"),
+                   Line2D([], [], color=L.AQUA, lw=2.2,
+                          label="ours + frozen ESM-2")] + handles
+    fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.55, -0.015),
+               ncol=5, columnspacing=1.3)
+
+    fig.tight_layout(h_pad=1.2, rect=(0, 0.085, 1, 1))
     save(fig, out, "figure3_dependency_decoding")
 
+    # Each backbone is paired against ITS OWN confidence reference. Pairing the
+    # ESM arms against the from-scratch reference would fold a change of model
+    # into a change of decoding rule, which is the one confusion this figure
+    # exists to prevent.
+    esm_base = base["esm"] if base else None
     rows_out = []
     for d in data:
-        pair_p = L.paired(d["rows"], base["rows"], "plddt") if base else {}
-        pair_t = L.paired(d["rows"], base["rows"], "tm") if base else {}
-        rows_out.append([d["label"].replace("\n", " "), d["name"], d["nfe"],
-                         d["seconds"], d["plddt"]["n_refs"],
-                         d["plddt"]["n_structures"], d["plddt"]["mean"],
-                         d["plddt"]["lo"], d["plddt"]["hi"],
-                         pair_p.get("delta"), pair_p.get("lo"),
-                         pair_p.get("hi"), d["tm"]["mean"], d["tm"]["lo"],
-                         d["tm"]["hi"], pair_t.get("delta"),
-                         pair_t.get("lo"), pair_t.get("hi")])
+        for tag, d2, ref in (("ours", d, base),
+                             ("ours_esm150m", d["esm"], esm_base)):
+            if d2 is None:
+                continue
+            pp = L.paired(d2["rows"], ref["rows"], "plddt") if ref else {}
+            pt = L.paired(d2["rows"], ref["rows"], "tm") if ref else {}
+            rows_out.append([d["label"].replace("\n", " "), tag, d["name"],
+                             d2["nfe"], d2["seconds"], d2["plddt"]["n_refs"],
+                             d2["plddt"]["n_structures"], d2["plddt"]["mean"],
+                             d2["plddt"]["lo"], d2["plddt"]["hi"],
+                             pp.get("delta"), pp.get("lo"), pp.get("hi"),
+                             d2["tm"]["mean"], d2["tm"]["lo"], d2["tm"]["hi"],
+                             pt.get("delta"), pt.get("lo"), pt.get("hi")])
     L.write_table(
         os.path.join(out, "figure3_dependency_decoding.tsv"),
-        ["arm", "condition", "mean_total_nfe", "mean_seconds", "n_proteins",
-         "n_structures", "plddt_mean", "plddt_lo95", "plddt_hi95",
-         "plddt_delta_vs_confidence", "plddt_delta_lo95", "plddt_delta_hi95",
-         "tm_mean", "tm_lo95", "tm_hi95", "tm_delta_vs_confidence",
-         "tm_delta_lo95", "tm_delta_hi95"], rows_out)
+        ["arm", "model", "condition", "mean_total_nfe", "mean_seconds",
+         "n_proteins", "n_structures", "plddt_mean", "plddt_lo95",
+         "plddt_hi95", "plddt_delta_vs_own_confidence", "plddt_delta_lo95",
+         "plddt_delta_hi95", "tm_mean", "tm_lo95", "tm_hi95",
+         "tm_delta_vs_own_confidence", "tm_delta_lo95", "tm_delta_hi95"],
+        rows_out)
     return data
 
 
 # ------------------------------------------------------------- figure 4
 
-def figure4(tree, out, mdm, dplm):
+def figure4(tree, out, mdm, dplm, esm=()):
     plt = L.style()
+    # Constraint satisfaction and runtime are DROPPED from the drawing: the
+    # first is exactly 1.0 in every cell where a constraint exists, so the
+    # panel was a flat line at the top of its axis, and the second is a
+    # property of the backbone rather than of the conditioning fraction, so it
+    # was three horizontal lines. Both remain in the .tsv, where a constant is
+    # read in one glance instead of costing a sixth of the figure.
     panels = [
-        ("constraint", "constraint satisfaction", None, False),
         ("identity", "identity to reference", None, True),
         ("diversity", "diversity across seeds", None, True),
         ("plddt", "mean pLDDT", None, True),
         ("tm", "TM-score to reference", None, True),
-        ("seconds", "seconds per sequence", None, False),
     ]
-    fig, axes = plt.subplots(2, 3, figsize=(7.0, 4.3), sharex=True)
-    for ax, (key, ylab, _, is_ci) in zip(axes.ravel(), panels):
+    fig, axes = plt.subplots(1, len(panels), figsize=(7.0, 1.95), sharex=True)
+    for ax, (key, ylab, _, is_ci) in zip(axes, panels):
         for series, color, marker, ls, name in (
-                (mdm, L.BLUE, "o", "-", "ours"),
+                (mdm, L.BLUE, "o", "-", "ours, from scratch"),
+                (esm, L.AQUA, "^", (0, (1, 1.4)), "ours + frozen ESM-2"),
                 (dplm, L.ORANGE, "s", (0, (5, 2)), "DPLM-150M")):
+            if not series:
+                continue
             xs = [c["fraction"] for c in series]
             if is_ci:
                 vals = [c[key] for c in series]
@@ -424,18 +486,16 @@ def figure4(tree, out, mdm, dplm):
         ax.set_ylabel(ylab)
         ax.set_xticks([0, 25, 70, 100])
         ax.set_xlim(-4, 104)
-        if key == "constraint":
-            ax.set_ylim(0.0, 1.08)
-    for ax in axes[1]:
+    for ax in axes:
         ax.set_xlabel("family positions supplied (%)")
-    axes[0][0].legend(loc="lower left")
-    fig.suptitle("Focused evaluation: constraint, sequence, structure and cost",
-                 x=0.005, ha="left", fontsize=8.5, fontweight="bold")
-    fig.tight_layout(rect=(0, 0, 1, 0.965), w_pad=2.0, h_pad=1.4)
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", bbox_to_anchor=(0.54, 0.005),
+               ncol=3, columnspacing=1.6)
+    fig.tight_layout(rect=(0, 0.105, 1, 1), w_pad=1.8)
     save(fig, out, "figure4_evaluation_panel")
 
     rows = []
-    for tag, series in (("ours", mdm), ("dplm", dplm)):
+    for tag, series in (("ours", mdm), ("ours_esm150m", esm), ("dplm", dplm)):
         for c in series:
             rows.append([tag, c["fraction"], c["constraint"],
                          c["identity"]["mean"], c["diversity"]["mean"],
@@ -471,15 +531,12 @@ def figureS1(repo, out):
                     marker=marker, ls="-", label=label,
                     markeredgecolor="white", markeredgewidth=0.6)
     ax.axhline(10, color=L.INK, lw=1.0, ls=(0, (4, 2)))
-    ax.text(0.95, 8.4, "acceptance gate (+10 %)", fontsize=6.8,
-            color=L.INK, ha="right")
     ax.axhline(0, color=L.INK2, lw=0.6)
     ax.set_xscale("log")
     ax.set_xlabel(r"dependency threshold $\tau$")
     ax.set_ylabel("change in independent-set error (%)")
-    ax.set_title("pilot threshold sweep", loc="left", pad=7)
     L.panel_tag(ax, "A")
-    ax.legend(loc="upper right", bbox_to_anchor=(1.0, 0.84))
+    ax.legend(loc="upper left", bbox_to_anchor=(0.0, -0.22), frameon=False)
 
     ax = axes[1]
     if audit:
@@ -490,25 +547,21 @@ def figureS1(repo, out):
         order = [("attention", "attention", L.BLUE),
                  ("residue separation", "sequence_distance", L.GREY)]
         order = [o for o in order if o[1] in sig]
-        ys = np.arange(len(order))[::-1]
-        for y, (label, key, color) in zip(ys, order):
+        xs2 = np.arange(len(order))
+        for x, (label, key, color) in zip(xs2, order):
             r = sig[key]
-            ax.barh([y], [r["mean"]], height=0.34, color=color, zorder=2,
-                    alpha=0.85)
+            ax.bar([x], [r["mean"]], width=0.34, color=color, zorder=2,
+                   alpha=0.85)
             for v in r["per_reference"].values():
-                ax.plot([v], [y], marker="|", ms=9, mew=1.2, color=L.INK,
+                ax.plot([x], [v], marker="_", ms=9, mew=1.2, color=L.INK,
                         zorder=4, clip_on=False)
-        ax.set_yticks(ys)
-        ax.set_yticklabels([o[0] for o in order], fontsize=7.2)
-        ax.set_xlim(0, 0.32)
-        ax.set_ylim(-0.6, len(order) - 0.4)
-        ax.set_xlabel("Spearman correlation with measured dependency")
-        ax.set_title("what the dependency signals actually predict",
-                     loc="left", pad=7)
+        ax.set_xticks(xs2)
+        ax.set_xticklabels([o[0] for o in order])
+        ax.set_ylim(0, 0.32)
+        ax.set_xlim(-0.6, len(order) - 0.4)
+        ax.set_ylabel("Spearman correlation with measured dependency")
         L.panel_tag(ax, "B")
-        ax.grid(axis="y", visible=False)
-        ax.text(0.315, -0.42, "vertical ticks: individual proteins",
-                fontsize=6.6, color=L.INK2, ha="right")
+        ax.grid(axis="x", visible=False)
 
     fig.tight_layout(w_pad=2.0)
     save(fig, out, "figureS1_dependency_pilot")
@@ -536,20 +589,36 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True)
     ap.add_argument("--rerun", default="rerun_v3_5seed")
+    ap.add_argument("--esm-results", default=None,
+                    help="results root of the frozen-ESM-2 panel, e.g. "
+                         "results_esm150m. Omitted, the figures are drawn "
+                         "with two models exactly as before.")
     ap.add_argument("--out", default=os.path.dirname(os.path.abspath(__file__)))
     a = ap.parse_args()
     tree = L.Tree(a.repo, rerun=a.rerun)
+    esm_tree = None
+    if a.esm_results:
+        # prep stays "results": one set of references and frozen masks for
+        # every backbone, which is what makes these series comparable.
+        esm_tree = L.Tree(a.repo, results=a.esm_results, rerun=a.rerun,
+                          prep="results")
+        if not os.path.isdir(esm_tree.final):
+            raise SystemExit(
+                "no rescored panel at %s -- run run/esm_figure_panel.sh "
+                "(its stage 4 writes it)" % esm_tree.final)
     out = os.path.join(a.out, "figures")
     os.makedirs(out, exist_ok=True)
     refs = L.reference_sequences(tree)
-    mdm, dplm = figure1(tree, out, refs)
-    figure2(tree, out, refs)
-    figure3(tree, out)
-    figure4(tree, out, mdm, dplm)
+    mdm, dplm, esm = figure1(tree, out, refs, esm_tree)
+    figure2(tree, out, refs, esm_tree)
+    figure3(tree, out, esm_tree)
+    figure4(tree, out, mdm, dplm, esm)
     figureS1(a.repo, out)
     seeds = sorted({r["seed"] for c in mdm for r in c["rows"]})
     meta = dict(repo=a.repo, rerun=a.rerun, seeds=seeds,
                 n_proteins=len(refs),
+                esm_results=a.esm_results,
+                esm_conditions=[c["condition"] for c in esm],
                 conditions=[c["condition"] for c in mdm + dplm])
     with open(os.path.join(out, "provenance.json"), "w") as fh:
         json.dump(meta, fh, indent=1)

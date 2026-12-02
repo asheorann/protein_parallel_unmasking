@@ -1,7 +1,11 @@
-arm	condition	n_proteins	n_structures	tm_mean	tm_lo95	tm_hi95	identity_mean	identity_lo95	identity_hi95	diversity_mean
-ours, random positions, family	experiment1_fraction25_random_block1_family_confidence	10	50	0.284932	0.273071	0.295744	0.127812	0.120811	0.135411	0.860254
-ours, buried core, family	experiment2_fraction25_buried_block1_family_confidence	10	50	0.280933	0.269911	0.29113	0.123135	0.113801	0.132959	0.851079
-ours, random positions, exact residues	experiment2_fraction25_random_block1_exact_confidence	10	50	0.277241	0.26635	0.288498	0.296707	0.289092	0.3044	0.699727
-ours, buried core, exact residues	experiment2_fraction25_buried_block1_exact_confidence	10	50	0.276136	0.266189	0.286343	0.294864	0.290966	0.299241	0.690177
-DPLM-150M, random positions, family	dplm_f25_confidence	10	50	0.276461	0.256069	0.300302	0.131752	0.124794	0.138974	0.862164
-DPLM-150M, random positions, exact residues	dplm_f25_exact	10	50	0.421434	0.305022	0.556104	0.33337	0.296517	0.376621	0.652209
+supplied	model	condition	n_proteins	n_structures	tm_mean	tm_lo95	tm_hi95	identity_mean	identity_lo95	identity_hi95	diversity_mean
+random family	ours	experiment1_fraction25_random_block1_family_confidence	10	50	0.284932	0.273071	0.295744	0.127812	0.120811	0.135411	0.860254
+random family	ours_esm150m	experiment1_fraction25_random_block1_family_confidence	10	50	0.27849	0.268404	0.288031	0.126484	0.118516	0.134345	0.856435
+random family	dplm	dplm_f25_confidence	10	50	0.276461	0.256069	0.300302	0.131752	0.124794	0.138974	0.862164
+buried core family	ours	experiment2_fraction25_buried_block1_family_confidence	10	50	0.280933	0.269911	0.29113	0.123135	0.113801	0.132959	0.851079
+buried core family	ours_esm150m	experiment2_fraction25_buried_block1_family_confidence	10	50	0.284886	0.269968	0.299365	0.120414	0.111251	0.130777	0.861763
+random exact residues	ours	experiment2_fraction25_random_block1_exact_confidence	10	50	0.277241	0.26635	0.288498	0.296707	0.289092	0.3044	0.699727
+random exact residues	ours_esm150m	experiment2_fraction25_random_block1_exact_confidence	10	50	0.282323	0.259356	0.312628	0.294963	0.288499	0.301625	0.700711
+random exact residues	dplm	dplm_f25_exact	10	50	0.421434	0.305022	0.556104	0.33337	0.296517	0.376621	0.652209
+buried core exact residues	ours	experiment2_fraction25_buried_block1_exact_confidence	10	50	0.276136	0.266189	0.286343	0.294864	0.290966	0.299241	0.690177
+buried core exact residues	ours_esm150m	experiment2_fraction25_buried_block1_exact_confidence	10	50	0.284865	0.270428	0.302079	0.295566	0.291687	0.29895	0.694655

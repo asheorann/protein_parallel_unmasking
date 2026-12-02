@@ -1,5 +1,5 @@
 {
- "repo": "/mnt/isilon/tan_lab/pany3/protein_parallel_unmasking-new_protocol",
+ "repo": "..",
  "rerun": "rerun_v3_5seed",
  "seeds": [
   0,
@@ -9,6 +9,15 @@
   4
  ],
  "n_proteins": 10,
+ "esm_results": "results_esm150m",
+ "esm_conditions": [
+  "experiment1_fraction0_random_block1_family_confidence",
+  "experiment1_fraction10_random_block1_family_confidence",
+  "experiment1_fraction25_random_block1_family_confidence",
+  "experiment1_fraction50_random_block1_family_confidence",
+  "esm_f70_confidence",
+  "experiment1_fraction100_random_block1_family_confidence"
+ ],
  "conditions": [
   "experiment1_fraction0_random_block1_family_confidence",
   "experiment1_fraction10_random_block1_family_confidence",

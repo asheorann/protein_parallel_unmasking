@@ -29,10 +29,19 @@ import numpy as np
 # direct text label, and each figure ships its own data table (the relief
 # rule). Controls are deliberately NOT a fourth hue: they are neutral grey,
 # because a control is a reference level, not another identity.
-BLUE = "#257de0"     # our model (MDM)
-ORANGE = "#f47230"   # DPLM baseline, our sampler
-AQUA = "#00b894"     # DPLM baseline, DPLM's own sampler
-GREY = "#666666"     # controls (permuted / shuffled / background)
+# Three models now share these axes, so the three hues are slots 1-3 and
+# nothing else: those three are the only subset of the palette that clears the
+# ALL-PAIRS colour-vision floors, which is the pairlist that applies to dot
+# plots and small multiples (worst pair CVD dE 12.6, normal-vision 23.0).
+# Slot 4 (yellow) would fail against orange, so DPLM's two samplers share
+# ORANGE and are separated by marker instead: colour carries the MODEL
+# throughout, and no fourth hue is invented.
+BLUE = "#257de0"     # our model, trained from scratch (MDM, 38 M)
+ORANGE = "#f47230"   # DPLM-150M baseline, run through our sampler
+AQUA = "#00b894"     # our model over a FROZEN ESM-2-150M identity channel
+GREY = "#666666"     # reference levels: permuted / shuffled / background, and
+                     # DPLM under its own sampler, which reports no NFE and is
+                     # therefore a decoding reference rather than an arm
 GRID = "#d8d8d8"
 INK = "#191919"
 INK2 = "#666666"
@@ -44,9 +53,9 @@ RC = {
     "savefig.pad_inches": 0.02,
     "font.family": "sans-serif",
     "font.sans-serif": ["DejaVu Sans"],
-    "font.size": 8,
-    "axes.titlesize": 8.5,
-    "axes.labelsize": 8,
+    "font.size": 6,
+    "axes.titlesize": 7,
+    "axes.labelsize": 6.5,
     "axes.titleweight": "bold",
     "axes.titlelocation": "left",
     "axes.labelcolor": INK,
@@ -59,21 +68,21 @@ RC = {
     "grid.color": GRID,
     "grid.linewidth": 0.5,
     "grid.alpha": 0.9,
-    "xtick.labelsize": 7.5,
-    "ytick.labelsize": 7.5,
+    "xtick.labelsize": 5.5,
+    "ytick.labelsize": 5.5,
     "xtick.color": INK2,
     "ytick.color": INK2,
     "xtick.major.width": 0.6,
     "ytick.major.width": 0.6,
     "xtick.major.size": 2.5,
     "ytick.major.size": 2.5,
-    "legend.fontsize": 7.5,
+    "legend.fontsize": 5.5,
     "legend.frameon": False,
     "legend.handlelength": 1.6,
     "legend.borderpad": 0.2,
     "legend.labelspacing": 0.3,
-    "lines.linewidth": 1.5,
-    "lines.markersize": 4.6,
+    "lines.linewidth": 1.1,
+    "lines.markersize": 3.4,
     "lines.markeredgewidth": 0.0,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
@@ -88,6 +97,41 @@ def style():
     return plt
 
 
+def violin(ax, x, rows, key, color, width=0.34, label=None):
+    """One VERTICAL violin at x, with the mean and its interval on top.
+
+    The two carry different things and the figure needs both. The violin body
+    is the distribution over the fifty INDIVIDUAL STRUCTURES, which is what a
+    reader wants to see instead of a bare dot. The black rule through it is the
+    mean with the 95 % bootstrap interval over the TEN PROTEINS, which is the
+    uncertainty this study reports, because seeds within a protein are
+    repeated draws from one conditioning problem rather than independent
+    samples. The violin is therefore wider than the interval nearly always,
+    and that is correct, not a contradiction.
+
+    Returns the summary dict so the caller can still write its table.
+    """
+    import numpy as np
+    s = summarise(rows, key)
+    v = np.asarray([r.get(key, r.get("value")) for r in rows
+                    if r.get(key, r.get("value")) is not None], dtype=float)
+    v = v[np.isfinite(v)]
+    if v.size >= 2 and np.ptp(v) > 0:
+        parts = ax.violinplot([v], positions=[x], widths=width,
+                              showextrema=False, showmeans=False,
+                              showmedians=False)
+        for b in parts["bodies"]:
+            b.set_facecolor(color)
+            b.set_edgecolor(color)
+            b.set_alpha(0.28)
+            b.set_linewidth(0.5)
+    ax.plot([x, x], [s["lo"], s["hi"]], color=color, lw=1.1, solid_capstyle="butt",
+            zorder=4)
+    ax.plot([x], [s["mean"]], marker="_", ms=7.0, color=color, mew=1.4,
+            zorder=5, label=label)
+    return s
+
+
 def panel_tag(ax, letter, dx=-0.085, dy=1.06):
     ax.text(dx, dy, letter, transform=ax.transAxes, fontsize=10,
             fontweight="bold", color=INK, va="top", ha="left")
@@ -98,11 +142,16 @@ def panel_tag(ax, letter, dx=-0.085, dy=1.06):
 class Tree:
     """Where each stage's output lives, for one results root."""
 
-    def __init__(self, repo, results="results", rerun="rerun_v3_5seed"):
+    def __init__(self, repo, results="results", rerun="rerun_v3_5seed",
+                 prep="results"):
         self.repo = repo
         self.results = os.path.join(repo, results)
         self.rerun = os.path.join(self.results, rerun)
         self.final = os.path.join(self.rerun, "final")
+        # PFC_RESULTS redirects the stage directories but NOT preparation: all
+        # backbones condition on one set of references and one set of frozen
+        # masks, so a second tree still reads the first tree's preparation.
+        self.prep = os.path.join(repo, prep)
 
     def rescored(self, cid):
         return os.path.join(self.final, "rescored_original", cid + ".json")
@@ -121,7 +170,7 @@ class Tree:
 
     @property
     def references(self):
-        return os.path.join(self.results, "preparation", "references.json")
+        return os.path.join(self.prep, "preparation", "references.json")
 
     @property
     def native(self):
