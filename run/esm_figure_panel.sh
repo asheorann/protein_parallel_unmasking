@@ -35,8 +35,12 @@
 set -e
 # SUBMIT FROM THE REPO ROOT. sbatch copies the script into its spool
 # directory, so "$(dirname "$0")" is NOT the repo here; SLURM_SUBMIT_DIR is
-# where sbatch was invoked, and a plain shell run just stays put.
-cd "${SLURM_SUBMIT_DIR:-$PWD}"
+# where sbatch was invoked. Guard on SLURM_JOB_ID: a login shell under an
+# OnDemand session already exports SLURM_SUBMIT_DIR pointing elsewhere, so
+# trusting it unconditionally sends a direct shell run to the wrong tree.
+if [ -n "${SLURM_JOB_ID:-}" ] && [ -n "${SLURM_SUBMIT_DIR:-}" ]; then
+    cd "$SLURM_SUBMIT_DIR"
+fi
 test -d protein_conditioning || { echo "run this from the repo root"; exit 2; }
 PY=${PY:-./venv2/bin/python}
 export PYTHONPATH=.

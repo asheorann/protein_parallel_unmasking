@@ -1,0 +1,19 @@
+# The environment the previous project ran in. torch >= 2.6 is required
+# because transformers refuses .bin checkpoints below it and DPLM ships only
+# .bin; numpy stays below 2 for the same reason it did there.
+torch>=2.6
+transformers>=4.50
+numpy<2
+
+# structural evaluation
+tmtools            # TM-align, used by evaluation/score_reference_tm.py
+biopython          # optional: only if read_pdb_ca is ever replaced
+
+# analysis and figures
+matplotlib>=3.5    # analysis/figures.py
+
+# optional, and declared rather than silently assumed
+# dssp / freesasa  # not installed; preparation/burial.py uses a documented
+#                  # coordination proxy instead and never calls it accessibility
+# blast+           # only needed to re-run the homology purge, which was
+#                  # already done for the shipped checkpoints
